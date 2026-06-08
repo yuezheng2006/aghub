@@ -23,10 +23,21 @@ pub fn execute(
 	author: Option<String>,
 	version: Option<String>,
 	tools: Vec<String>,
+	force_unsafe: bool,
 ) -> Result<()> {
 	match resource {
 		ResourceType::Skills => {
 			if let Some(from_path) = from {
+				// Security audit before installing (blocks on Malicious unless --force-unsafe).
+				match skill_audit::AuditInput::from_skill_path(&from_path) {
+					Ok(input) => {
+						handle_audit(&skill_audit::audit(&input), force_unsafe)?
+					}
+					Err(e) => eprintln!(
+						"# Skill audit skipped — could not read skill: {e}"
+					),
+				}
+
 				// Import skill from path (directory, .skill file, or SKILL.md)
 				eprintln_verbose!(
 					"Importing skill from: {}",
@@ -86,4 +97,53 @@ pub fn execute(
 	}
 
 	Ok(())
+}
+
+/// Error mapped to exit code 2 at the CLI boundary when a Malicious verdict
+/// blocks an install. With `--force-unsafe` the install proceeds instead.
+#[derive(Debug)]
+pub struct AuditBlocked;
+
+impl std::fmt::Display for AuditBlocked {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.write_str(
+			"# Refusing to install: skill flagged Malicious (re-run with --force-unsafe to override)",
+		)
+	}
+}
+
+impl std::error::Error for AuditBlocked {}
+
+/// Print the verdict + findings to stderr, then apply the block policy.
+/// Stdout stays reserved for the skill JSON, so audit output goes to stderr.
+fn handle_audit(
+	report: &skill_audit::AuditReport,
+	force_unsafe: bool,
+) -> Result<()> {
+	use skill_audit::Action;
+	match skill_audit::decide(report) {
+		Action::Allow => {}
+		Action::Warn => print_audit(report),
+		Action::Block => {
+			print_audit(report);
+			if force_unsafe {
+				eprintln!(
+					"# --force-unsafe set: installing despite a malicious verdict"
+				);
+			} else {
+				return Err(AuditBlocked.into());
+			}
+		}
+	}
+	Ok(())
+}
+
+fn print_audit(report: &skill_audit::AuditReport) {
+	eprintln!("# Skill audit: {:?} — {}", report.verdict, report.summary);
+	for f in &report.findings {
+		eprintln!(
+			"#   [{:?}/{:?}] {} in {}: {}",
+			f.severity, f.category, f.rule_id, f.file, f.evidence
+		);
+	}
 }
