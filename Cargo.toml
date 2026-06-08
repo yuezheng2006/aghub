@@ -6,6 +6,7 @@ members = [
 	"crates/api",
 	"crates/skills-sh",
 	"crates/skill",
+	"crates/skill-audit",
 	"crates/git",
 	"crates/json",
 	"crates/markdown",
@@ -52,6 +53,9 @@ predicates = "3.1"
 
 # YAML parsing
 serde_yaml = "0.9"
+
+# Skill security audit — yara-x git tag (crates.io 1.14 sub-crates out of sync)
+yara-x = { git = "https://github.com/VirusTotal/yara-x", tag = "v1.17.0", default-features = false, features = [ "constant-folding", "exact-atoms", "fast-regexp" ] }
 
 # TOML parsing
 toml = "1.0"
