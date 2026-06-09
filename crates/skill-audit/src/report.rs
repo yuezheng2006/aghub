@@ -102,6 +102,8 @@ impl Severity {
 pub enum FindingSource {
 	/// L1 YARA rule match.
 	Yara,
+	/// L1b ast-grep AST match over a code file.
+	AstGrep,
 	/// L2 injection-signal detector.
 	Injection,
 }

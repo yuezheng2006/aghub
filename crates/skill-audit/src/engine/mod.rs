@@ -1,5 +1,6 @@
 //! Audit orchestration: L1 YARA + L2 injection → findings → verdict → report.
 
+mod astgrep;
 mod injection;
 mod yara;
 
@@ -20,6 +21,9 @@ pub fn run(input: &AuditInput) -> AuditReport {
 	findings.extend(yara::scan("SKILL.md", &input.skill_md));
 	for res in &input.resources {
 		findings.extend(yara::scan(&res.path, &res.content));
+		// L1b — ast-grep AST scan for code files (no-op for text/binary, and
+		// a no-op when the ast-grep binary isn't present).
+		findings.extend(astgrep::scan(&res.path, &res.content));
 	}
 
 	// L2 — injection signals over the raw SKILL.md.
