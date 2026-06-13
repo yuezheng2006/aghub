@@ -106,6 +106,20 @@ export function skillContentQueryOptions({
 	});
 }
 
+export function skillAuditQueryOptions({
+	api,
+	path,
+	enabled = true,
+	staleTime = 60_000,
+}: SkillPathQueryParams) {
+	return queryOptions({
+		queryKey: queryKeys.skills.audit(path ?? ""),
+		queryFn: () => api.skills.audit({ path: path! }),
+		enabled: enabled && Boolean(path),
+		staleTime,
+	});
+}
+
 export function skillTreeQueryOptions({
 	api,
 	path,

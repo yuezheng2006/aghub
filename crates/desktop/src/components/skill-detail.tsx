@@ -29,10 +29,12 @@ import {
 	globalSkillLockQueryOptions,
 	openSkillFolderMutationOptions,
 	projectSkillLockQueryOptions,
+	skillAuditQueryOptions,
 	skillContentQueryOptions,
 	skillTreeQueryOptions,
 } from "../requests/skills";
 import { ManageSkillAgentsDialog } from "./manage-skill-agents-dialog";
+import { SkillAudit } from "./skill-audit";
 import {
 	DeleteSkillDialog,
 	DeleteSkillLocationDialog,
@@ -113,6 +115,13 @@ export function SkillDetail({ group, projectPath }: SkillDetailProps) {
 
 	const { data: skillTree } = useQuery({
 		...skillTreeQueryOptions({
+			api,
+			path: skill.source_path ?? undefined,
+		}),
+	});
+
+	const { data: skillAudit } = useQuery({
+		...skillAuditQueryOptions({
 			api,
 			path: skill.source_path ?? undefined,
 		}),
@@ -288,6 +297,8 @@ export function SkillDetail({ group, projectPath }: SkillDetailProps) {
 						</Card.Header>
 
 						<Card.Content className="flex flex-col gap-6">
+							{skillAudit && <SkillAudit report={skillAudit} />}
+
 							{skill.tools.length > 0 && (
 								<div className="space-y-3">
 									<h3 className="text-xs font-medium tracking-wider text-muted uppercase">

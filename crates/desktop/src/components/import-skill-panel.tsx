@@ -3,6 +3,7 @@ import {
 	Alert,
 	Button,
 	Card,
+	Checkbox,
 	FieldError,
 	Fieldset,
 	Form,
@@ -10,18 +11,22 @@ import {
 	Label,
 	TextField,
 } from "@heroui/react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useMemo, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import type { ImportSkillRequest } from "../generated/dto";
 import { useAgentAvailability } from "../hooks/use-agent-availability";
 import { useApi } from "../hooks/use-api";
 import { supportsSkillMutation } from "../lib/agent-capabilities";
-import { importSkillMutationOptions } from "../requests/skills";
+import {
+	importSkillMutationOptions,
+	skillAuditQueryOptions,
+} from "../requests/skills";
 import { capture } from "../lib/analytics";
 import { AgentSelector } from "./agent-selector";
+import { SkillAudit } from "./skill-audit";
 
 interface ImportSkillPanelProps {
 	onDone: () => void;
@@ -56,6 +61,7 @@ export function ImportSkillPanel({
 	);
 
 	const [error, setError] = useState<string | null>(null);
+	const [forceUnsafe, setForceUnsafe] = useState(false);
 
 	const {
 		control,
@@ -83,7 +89,17 @@ export function ImportSkillPanel({
 		},
 	});
 
+	const importPath = useWatch({ control, name: "importPath" });
+	const auditPath = importPath?.trim() || undefined;
+	const { data: skillAudit } = useQuery({
+		...skillAuditQueryOptions({ api, path: auditPath }),
+	});
+	const auditBlocked = skillAudit?.verdict === "malicious" && !forceUnsafe;
+
 	const handleImportClick = async (values: ImportSkillFormValues) => {
+		if (auditBlocked) {
+			return;
+		}
 		const body: ImportSkillRequest = {
 			path: values.importPath.trim(),
 		};
@@ -125,6 +141,7 @@ export function ImportSkillPanel({
 				shouldDirty: true,
 				shouldValidate: true,
 			});
+			setForceUnsafe(false);
 		}
 	};
 
@@ -135,6 +152,7 @@ export function ImportSkillPanel({
 				shouldDirty: true,
 				shouldValidate: true,
 			});
+			setForceUnsafe(false);
 		}
 	};
 
@@ -238,6 +256,8 @@ export function ImportSkillPanel({
 							</Fieldset.Group>
 						</Fieldset>
 
+						{skillAudit && <SkillAudit report={skillAudit} />}
+
 						<Fieldset>
 							<Fieldset.Group>
 								<Controller
@@ -273,6 +293,15 @@ export function ImportSkillPanel({
 							</Fieldset.Group>
 						</Fieldset>
 
+						{skillAudit?.verdict === "malicious" && (
+							<Checkbox
+								isSelected={forceUnsafe}
+								onChange={setForceUnsafe}
+							>
+								{t("installAnyway")}
+							</Checkbox>
+						)}
+
 						<div className="flex justify-end gap-2 pt-2">
 							<Button
 								type="button"
@@ -286,7 +315,8 @@ export function ImportSkillPanel({
 								isDisabled={
 									importMutation.isPending ||
 									isSubmitting ||
-									skillAgents.length === 0
+									skillAgents.length === 0 ||
+									auditBlocked
 								}
 							>
 								{importMutation.isPending

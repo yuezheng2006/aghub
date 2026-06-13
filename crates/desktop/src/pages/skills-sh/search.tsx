@@ -66,8 +66,11 @@ export default function SkillsSearchPage() {
 		selectedProjectId,
 		setSelectedProjectId,
 		projects,
+		audit,
+		auditBlocked,
 		handleInstallClick,
 		handleInstall,
+		handleForceInstall,
 		handleCloseInstallModal,
 	} = useSkillInstall();
 
@@ -249,8 +252,11 @@ export default function SkillsSearchPage() {
 				selectedProjectId={selectedProjectId}
 				onSelectedProjectIdChange={setSelectedProjectId}
 				projects={projects}
+				audit={audit}
+				auditBlocked={auditBlocked}
 				onClose={handleCloseInstallModal}
 				onInstall={handleInstall}
+				onForceInstall={handleForceInstall}
 			/>
 		</div>
 	);

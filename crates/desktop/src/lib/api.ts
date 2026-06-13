@@ -3,6 +3,8 @@ import type {
 	AgentAvailabilityDto,
 	AgentInfo,
 	AgentProviderResponse,
+	AuditReportDto,
+	AuditRequest,
 	CCMarketplaceAddRequest,
 	CCMarketplaceListResponse,
 	CCMarketplaceMutationResponse,
@@ -199,6 +201,9 @@ export function createApi(baseUrl: string) {
 				return client
 					.post("skills/install", { json: data, timeout: 300000 })
 					.json();
+			},
+			audit(data: AuditRequest): Promise<AuditReportDto> {
+				return client.post("skills/audit", { json: data }).json();
 			},
 			delete(
 				agent: string,

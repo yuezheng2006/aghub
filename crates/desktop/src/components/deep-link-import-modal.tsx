@@ -109,6 +109,8 @@ export function DeepLinkImportModal({
 					scope: variables.installToProject ? "project" : "global",
 					project_path: variables.selectedProject?.path ?? null,
 					install_all: false,
+					force_unsafe: false,
+					session_id: null,
 				});
 
 				return pendingResults.map((result) => ({
@@ -118,7 +120,9 @@ export function DeepLinkImportModal({
 						| "error",
 					error: response.success
 						? undefined
-						: t("skillInstallFailed"),
+						: ((response.audit_blocked
+								? response.audit?.summary
+								: undefined) ?? t("skillInstallFailed")),
 				}));
 			}
 

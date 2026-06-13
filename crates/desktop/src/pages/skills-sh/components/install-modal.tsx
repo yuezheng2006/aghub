@@ -3,8 +3,9 @@ import { useTranslation } from "react-i18next";
 import { AgentSelector } from "../../../components/agent-selector";
 import { InstallTargetSelector } from "../../../components/install-target-selector";
 import { ResultStatusItem } from "../../../components/result-status-item";
+import { SkillAudit } from "../../../components/skill-audit";
 import { SkillInfoCard } from "../../../components/skill-info-card";
-import type { MarketSkill } from "../../../generated/dto";
+import type { AuditReportDto, MarketSkill } from "../../../generated/dto";
 import type { InstallResult } from "../../../lib/install-utils";
 import type { Project } from "../../../lib/store";
 
@@ -26,8 +27,11 @@ interface InstallModalProps {
 	selectedProjectId: string | null;
 	onSelectedProjectIdChange: (id: string | null) => void;
 	projects: Project[];
+	audit: AuditReportDto | null;
+	auditBlocked: boolean;
 	onClose: () => void;
 	onInstall: () => void;
+	onForceInstall: () => void;
 }
 
 export function InstallModal({
@@ -46,10 +50,18 @@ export function InstallModal({
 	selectedProjectId,
 	onSelectedProjectIdChange,
 	projects,
+	audit,
+	auditBlocked,
 	onClose,
 	onInstall,
+	onForceInstall,
 }: InstallModalProps) {
 	const { t } = useTranslation();
+
+	// View precedence: audit-blocked → results → agent picker.
+	const showBlocked = auditBlocked;
+	const showResults = !showBlocked && installResults.length > 0;
+	const showPicker = !showBlocked && !showResults;
 
 	return (
 		<Modal.Backdrop isOpen={isOpen} onOpenChange={onClose}>
@@ -71,7 +83,7 @@ export function InstallModal({
 							/>
 						)}
 
-						{installResults.length === 0 && (
+						{showPicker && (
 							<div className="space-y-4">
 								<p className="text-sm text-muted">
 									{t("selectAgentsForSkill")}
@@ -121,8 +133,18 @@ export function InstallModal({
 							</div>
 						)}
 
-						{installResults.length > 0 && (
+						{showBlocked && audit && (
 							<div className="space-y-3">
+								<p className="text-sm text-danger">
+									{t("auditBlockedHint")}
+								</p>
+								<SkillAudit report={audit} />
+							</div>
+						)}
+
+						{showResults && (
+							<div className="space-y-3">
+								{audit && <SkillAudit report={audit} />}
 								{installResults.map((result) => (
 									<ResultStatusItem
 										key={result.agentId}
@@ -143,7 +165,7 @@ export function InstallModal({
 					</Modal.Body>
 
 					<Modal.Footer>
-						{installResults.length === 0 && (
+						{showPicker && (
 							<>
 								<Button slot="close" variant="secondary">
 									{t("cancel")}
@@ -162,7 +184,22 @@ export function InstallModal({
 								</Button>
 							</>
 						)}
-						{installResults.length > 0 && (
+						{showBlocked && (
+							<>
+								<Button slot="close" variant="secondary">
+									{t("cancel")}
+								</Button>
+								<Button
+									onPress={onForceInstall}
+									isDisabled={isInstalling}
+								>
+									{isInstalling
+										? t("installing")
+										: t("installAnyway")}
+								</Button>
+							</>
+						)}
+						{showResults && (
 							<Button slot="close" variant="secondary">
 								{t("done")}
 							</Button>

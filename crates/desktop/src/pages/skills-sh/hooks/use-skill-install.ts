@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { MarketSkill } from "../../../generated/dto";
+import type { AuditReportDto, MarketSkill } from "../../../generated/dto";
 import { useAgentAvailability } from "../../../hooks/use-agent-availability";
 import { useApi } from "../../../hooks/use-api";
 import { useInstallTarget } from "../../../hooks/use-install-target";
@@ -45,6 +45,11 @@ export function useSkillInstall() {
 	const [installResults, setInstallResults] = useState<InstallResult[]>([]);
 	const [isInstalling, setIsInstalling] = useState(false);
 	const [installAll, setInstallAll] = useState(false);
+	const [audit, setAudit] = useState<AuditReportDto | null>(null);
+	const [auditBlocked, setAuditBlocked] = useState(false);
+	const [pendingSessionId, setPendingSessionId] = useState<string | null>(
+		null,
+	);
 
 	const skillAgents = availableAgents.filter(
 		(a) =>
@@ -57,16 +62,28 @@ export function useSkillInstall() {
 		setSelectedAgents(new Set());
 		setInstallResults([]);
 		setInstallAll(false);
+		setAudit(null);
+		setAuditBlocked(false);
+		setPendingSessionId(null);
 		resetInstallTarget();
 		setInstallModalOpen(true);
 	};
 
-	const handleInstall = async () => {
+	// One install pass: clone → audit → install. The audit report always comes
+	// back and is shown in the flow; a Suspicious/Malicious verdict blocks the
+	// install (with a session_id), and the "install anyway" retry calls this
+	// again with force + that session_id so the already-cloned source is
+	// reused instead of re-cloned.
+	const runInstall = async (
+		forceUnsafe: boolean,
+		sessionId: string | null,
+	) => {
 		if (!selectedSkill) return;
 		if (selectedAgents.size === 0) return;
 		if (installToProject && !selectedProjectId) return;
 
 		setIsInstalling(true);
+		setAuditBlocked(false);
 
 		const pendingResults = buildPendingResults(
 			selectedAgents,
@@ -82,7 +99,19 @@ export function useSkillInstall() {
 				scope: installToProject ? "project" : "global",
 				project_path: selectedProject?.path ?? null,
 				install_all: installAll,
+				force_unsafe: forceUnsafe,
+				session_id: sessionId,
 			});
+
+			setAudit(response.audit ?? null);
+
+			if (response.audit_blocked) {
+				setAuditBlocked(true);
+				setPendingSessionId(response.session_id ?? null);
+				setInstallResults([]);
+				setIsInstalling(false);
+				return;
+			}
 
 			const updatedResults = pendingResults.map((result) => ({
 				...result,
@@ -115,12 +144,18 @@ export function useSkillInstall() {
 		setIsInstalling(false);
 	};
 
+	const handleInstall = () => runInstall(false, null);
+	const handleForceInstall = () => runInstall(true, pendingSessionId);
+
 	const handleCloseInstallModal = () => {
 		setInstallModalOpen(false);
 		setSelectedSkill(null);
 		setSelectedAgents(new Set());
 		setInstallResults([]);
 		setInstallAll(false);
+		setAudit(null);
+		setAuditBlocked(false);
+		setPendingSessionId(null);
 		resetInstallTarget();
 	};
 
@@ -140,8 +175,11 @@ export function useSkillInstall() {
 		selectedProjectId,
 		setSelectedProjectId,
 		projects,
+		audit,
+		auditBlocked,
 		handleInstallClick,
 		handleInstall,
+		handleForceInstall,
 		handleCloseInstallModal,
 	};
 }

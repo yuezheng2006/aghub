@@ -22,6 +22,7 @@ export const queryKeys = {
 		) => ["skills", "list", scope, projectRoot ?? null] as const,
 		content: (path: string) => ["skills", "content", path] as const,
 		tree: (path: string) => ["skills", "tree", path] as const,
+		audit: (path: string) => ["skills", "audit", path] as const,
 		lock: {
 			all: () => ["skills", "lock"] as const,
 			global: () => ["skills", "lock", "global"] as const,
