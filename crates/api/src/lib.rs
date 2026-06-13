@@ -193,6 +193,7 @@ fn build_rocket(
 				routes::inference::delete_inference_provider,
 				routes::skills::open_skill_folder,
 				routes::skills::edit_skill_folder,
+				routes::skills::audit_skill,
 				routes::skills::get_skill_content,
 				routes::skills::get_skill_tree,
 				routes::skills::get_global_skill_lock,

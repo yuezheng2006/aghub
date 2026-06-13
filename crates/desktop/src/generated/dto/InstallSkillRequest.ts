@@ -7,4 +7,14 @@ export type InstallSkillRequest = {
 	scope: string;
 	project_path: string | null;
 	install_all: boolean | null;
+	/**
+	 * When true, install proceeds even if the security audit flags the skill
+	 * as Suspicious/Malicious (the desktop "install anyway" confirm).
+	 */
+	force_unsafe: boolean | null;
+	/**
+	 * Reuse a clone cached from a prior blocked attempt (the "install anyway"
+	 * retry) instead of cloning the source again.
+	 */
+	session_id: string | null;
 };

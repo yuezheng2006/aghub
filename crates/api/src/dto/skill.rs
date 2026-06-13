@@ -142,12 +142,30 @@ pub struct InstallSkillRequest {
 	pub scope: String,
 	pub project_path: Option<String>,
 	pub install_all: Option<bool>,
+	/// When true, install proceeds even if the security audit flags the skill
+	/// as Suspicious/Malicious (the desktop "install anyway" confirm).
+	pub force_unsafe: Option<bool>,
+	/// Reuse a clone cached from a prior blocked attempt (the "install anyway"
+	/// retry) instead of cloning the source again.
+	pub session_id: Option<String>,
 }
 
 #[derive(Debug, Serialize, TS)]
 #[ts(export)]
 pub struct InstallSkillResponse {
 	pub success: bool,
+	/// Security-audit report for the requested skills (the worst verdict across
+	/// them). Always present when at least one skill was audited, so the
+	/// install flow can show the result even for a Benign verdict.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub audit: Option<crate::dto::audit::AuditReportDto>,
+	/// True when the audit blocked the install (`success: false`, no
+	/// `force_unsafe`); retry with `force_unsafe` + `session_id` to proceed.
+	pub audit_blocked: bool,
+	/// Set when blocked; pass it back with `force_unsafe` to reuse the
+	/// already-cloned source instead of cloning again.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub session_id: Option<String>,
 }
 
 /// Response for a single global skill lock entry

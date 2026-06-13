@@ -92,6 +92,7 @@ dependencies = [
  "serde",
  "serde_json",
  "skill",
+ "skill-audit",
  "skills-sh",
  "tempfile",
  "thiserror 2.0.18",

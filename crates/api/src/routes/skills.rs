@@ -14,6 +14,7 @@ use std::{collections::HashMap, time::Duration};
 use tokio::time::timeout;
 
 use crate::{
+	dto::audit::{AuditReportDto, AuditRequest},
 	dto::integrations::{
 		CodeEditorType, EditSkillFolderRequest, OpenSkillFolderRequest,
 	},
@@ -890,6 +891,7 @@ pub(crate) async fn list_all_agents_skills(
 #[post("/skills/install", data = "<body>")]
 pub async fn install_skill(
 	body: Json<InstallSkillRequest>,
+	sessions: &rocket::State<GitCloneSessions>,
 ) -> ApiResult<InstallSkillResponse> {
 	let req = body.into_inner();
 	let resource_scope = parse_install_scope(&req.scope)?;
@@ -908,47 +910,115 @@ pub async fn install_skill(
 	let clone_url = source.clone_url.clone();
 	let lock_source = install_lock_source_from_resolved(&source, None);
 
-	let clone_url_for_task = clone_url.clone();
-	let temp_dir = match timeout(
-		Duration::from_secs(300),
-		tokio::task::spawn_blocking(move || {
-			aghub_git::clone_to_temp(aghub_git::CloneOptions::new(
-				&clone_url_for_task,
-			))
-		}),
-	)
-	.await
-	{
-		Ok(Ok(Ok(temp_dir))) => temp_dir,
-		Ok(Ok(Err(e))) => {
-			return Err(ApiError::new(
-				Status::BadRequest,
-				format!("Failed to clone skill source: {e}"),
-				"CLONE_FAILED",
-			));
+	// Reuse a clone cached from a prior blocked attempt, or clone fresh and
+	// stash it in a session so the "install anyway" retry can reuse it instead
+	// of cloning the source twice.
+	let (temp_path, session_id) = match req.session_id.clone() {
+		Some(sid) => {
+			let map = sessions.sessions.lock().unwrap();
+			let session = map.get(&sid).ok_or_else(|| {
+				ApiError::new(
+					Status::NotFound,
+					"Install session not found or expired",
+					"SESSION_NOT_FOUND",
+				)
+			})?;
+			(session.temp_dir.path().to_path_buf(), sid)
 		}
-		Ok(Err(e)) => {
-			return Err(ApiError::new(
-				Status::InternalServerError,
-				format!("Clone task panicked: {e}"),
-				"CLONE_ERROR",
-			));
-		}
-		Err(_) => {
-			return Err(ApiError::new(
-				Status::RequestTimeout,
-				"Skills installation timed out after 5 minutes".to_string(),
-				"SKILLS_INSTALL_TIMEOUT",
-			));
+		None => {
+			let clone_url_for_task = clone_url.clone();
+			let temp_dir = match timeout(
+				Duration::from_secs(300),
+				tokio::task::spawn_blocking(move || {
+					aghub_git::clone_to_temp(aghub_git::CloneOptions::new(
+						&clone_url_for_task,
+					))
+				}),
+			)
+			.await
+			{
+				Ok(Ok(Ok(temp_dir))) => temp_dir,
+				Ok(Ok(Err(e))) => {
+					return Err(ApiError::new(
+						Status::BadRequest,
+						format!("Failed to clone skill source: {e}"),
+						"CLONE_FAILED",
+					));
+				}
+				Ok(Err(e)) => {
+					return Err(ApiError::new(
+						Status::InternalServerError,
+						format!("Clone task panicked: {e}"),
+						"CLONE_ERROR",
+					));
+				}
+				Err(_) => {
+					return Err(ApiError::new(
+						Status::RequestTimeout,
+						"Skills installation timed out after 5 minutes"
+							.to_string(),
+						"SKILLS_INSTALL_TIMEOUT",
+					));
+				}
+			};
+			let sid = uuid::Uuid::new_v4().to_string();
+			let path = temp_dir.path().to_path_buf();
+			let mut map = sessions.sessions.lock().unwrap();
+			let cutoff = std::time::Duration::from_secs(30 * 60);
+			map.retain(|_, s| s.created_at.elapsed() < cutoff);
+			map.insert(
+				sid.clone(),
+				crate::state::GitCloneSession {
+					temp_dir,
+					created_at: std::time::Instant::now(),
+					url: source.clone_url.clone(),
+					credential_token: None,
+					branches: Vec::new(),
+					current_branch: String::new(),
+				},
+			);
+			(path, sid)
 		}
 	};
 
 	let selected_skills = skill::discover_repo_skills(
-		temp_dir.path(),
+		&temp_path,
 		&req.skills,
 		req.install_all.unwrap_or(false),
 	)
 	.map_err(map_repo_discovery_error)?;
+
+	// Security audit: always run and keep the worst report so the install flow
+	// can show it whatever the verdict. A Suspicious/Malicious verdict blocks
+	// the install (mirroring the CLI `add skill` gate) unless the caller opted
+	// in via force_unsafe.
+	let mut worst_audit: Option<skill_audit::AuditReport> = None;
+	for skill in &selected_skills {
+		let Ok(input) =
+			skill_audit::AuditInput::from_skill_path(&skill.full_path)
+		else {
+			continue;
+		};
+		let report = skill_audit::audit(&input);
+		if worst_audit.as_ref().is_none_or(|worst| {
+			audit_verdict_rank(&report.verdict)
+				> audit_verdict_rank(&worst.verdict)
+		}) {
+			worst_audit = Some(report);
+		}
+	}
+	let unsafe_verdict = worst_audit
+		.as_ref()
+		.is_some_and(|r| !matches!(r.verdict, skill_audit::Verdict::Benign));
+	if unsafe_verdict && !req.force_unsafe.unwrap_or(false) {
+		return Ok(Json(InstallSkillResponse {
+			success: false,
+			audit: worst_audit.map(Into::into),
+			audit_blocked: true,
+			session_id: Some(session_id),
+		}));
+	}
+
 	let (dir_groups, invalid_agents) = build_git_install_groups(
 		&req.agents,
 		resource_scope,
@@ -984,9 +1054,25 @@ pub async fn install_skill(
 		)?;
 	}
 
+	// Install finished — drop the cached clone.
+	sessions.sessions.lock().unwrap().remove(&session_id);
+
 	let success = !has_errors && !installed_skill_names.is_empty();
 
-	Ok(Json(InstallSkillResponse { success }))
+	Ok(Json(InstallSkillResponse {
+		success,
+		audit: worst_audit.map(Into::into),
+		audit_blocked: false,
+		session_id: None,
+	}))
+}
+
+fn audit_verdict_rank(verdict: &skill_audit::Verdict) -> u8 {
+	match verdict {
+		skill_audit::Verdict::Benign => 0,
+		skill_audit::Verdict::Suspicious => 1,
+		skill_audit::Verdict::Malicious => 2,
+	}
 }
 
 #[post("/skills/open", format = "json", data = "<request>")]
@@ -1059,6 +1145,23 @@ pub fn get_skill_content(query: SkillContentQuery) -> ApiResult<String> {
 	})?;
 
 	Ok(Json(skill.content))
+}
+
+/// Audit a skill at a local path before/while previewing it. Returns the
+/// AuditReport; the install gate (blocking on Malicious) lives in the caller.
+#[post("/skills/audit", data = "<req>")]
+pub fn audit_skill(req: Json<AuditRequest>) -> ApiResult<AuditReportDto> {
+	let path = expand_tilde_path(&req.path);
+	let input =
+		skill_audit::AuditInput::from_skill_path(std::path::Path::new(&path))
+			.map_err(|e| {
+			ApiError::new(
+				Status::BadRequest,
+				format!("Cannot read skill for audit: {e}"),
+				"SKILL_AUDIT_READ_FAILED",
+			)
+		})?;
+	Ok(Json(skill_audit::audit(&input).into()))
 }
 
 #[get("/skills/tree?<query..>")]
