@@ -18,12 +18,12 @@ pub fn scan(file: &str, content: &str) -> Vec<Finding> {
 
 	let mut findings = Vec::new();
 	for rule in results.matching_rules() {
-		findings.push(finding_from_rule(file, &rule));
+		findings.push(finding_from_rule(file, content, &rule));
 	}
 	findings
 }
 
-fn finding_from_rule(file: &str, rule: &yara_x::Rule) -> Finding {
+fn finding_from_rule(file: &str, content: &str, rule: &yara_x::Rule) -> Finding {
 	let mut severity: Option<Severity> = None;
 	let mut classification: Option<String> = None;
 	let mut category: Option<Category> = None;
@@ -62,17 +62,30 @@ fn finding_from_rule(file: &str, rule: &yara_x::Rule) -> Finding {
 		.or_else(|| threat_type.as_deref().map(Category::from_threat_type))
 		.unwrap_or(Category::Other);
 
+	// Earliest match offset across the rule's patterns → 1-based line number.
+	let line = rule
+		.patterns()
+		.flat_map(|pattern| pattern.matches())
+		.map(|m| m.range().start)
+		.min()
+		.map(|offset| byte_offset_to_line(content, offset));
+
 	Finding {
 		rule_id: rule.identifier().to_string(),
 		category,
 		severity,
 		file: file.to_string(),
-		// TODO(next): derive line + matched snippet from rule match ranges.
-		line: None,
+		line,
 		evidence,
 		source: FindingSource::Yara,
 		flow,
 	}
+}
+
+/// Convert a 0-based byte offset into a 1-based line number.
+fn byte_offset_to_line(content: &str, offset: usize) -> u32 {
+	let end = offset.min(content.len());
+	content[..end].bytes().filter(|&b| b == b'\n').count() as u32 + 1
 }
 
 /// Stand-in finding for a file that could not be scanned — fail closed so a

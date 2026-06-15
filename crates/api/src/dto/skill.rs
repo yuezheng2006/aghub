@@ -258,6 +258,8 @@ pub struct GitScanSkillEntry {
 	pub author: Option<String>,
 	pub version: Option<String>,
 	pub path: String,
+	/// Security-audit verdict for this skill (scanned in the cloned repo).
+	pub audit: Option<crate::dto::audit::AuditReportDto>,
 }
 
 #[derive(Debug, Serialize, TS)]

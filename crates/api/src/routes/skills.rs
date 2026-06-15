@@ -1460,6 +1460,7 @@ pub async fn install_skill(
 					credential_token: None,
 					branches: Vec::new(),
 					current_branch: String::new(),
+					scanned_skill_paths: HashSet::new(),
 				},
 			);
 			(path, sid)
@@ -1910,12 +1911,21 @@ pub async fn git_scan_skills(
 				let relative =
 					normalize_scanned_skill_path_from_file(path, &temp_path)?;
 				scanned_skill_paths.insert(relative.clone());
+				// Audit the cloned skill dir (full tree, incl. scripts) so the
+				// import UI can surface the verdict before install.
+				let audit = path
+					.parent()
+					.and_then(|dir| {
+						skill_audit::AuditInput::from_skill_path(dir).ok()
+					})
+					.map(|input| skill_audit::audit(&input).into());
 				skills.push(GitScanSkillEntry {
 					name: parsed.name,
 					description: parsed.description,
 					author: parsed.author,
 					version: parsed.version,
 					path: relative,
+					audit,
 				});
 			}
 			Err(_) => {
