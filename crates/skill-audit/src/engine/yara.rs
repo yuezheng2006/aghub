@@ -23,7 +23,11 @@ pub fn scan(file: &str, content: &str) -> Vec<Finding> {
 	findings
 }
 
-fn finding_from_rule(file: &str, content: &str, rule: &yara_x::Rule) -> Finding {
+fn finding_from_rule(
+	file: &str,
+	content: &str,
+	rule: &yara_x::Rule,
+) -> Finding {
 	let mut severity: Option<Severity> = None;
 	let mut classification: Option<String> = None;
 	let mut category: Option<Category> = None;
