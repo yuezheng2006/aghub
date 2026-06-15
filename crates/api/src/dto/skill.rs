@@ -144,9 +144,11 @@ pub struct InstallSkillRequest {
 	pub install_all: Option<bool>,
 	/// When true, install proceeds even if the security audit flags the skill
 	/// as Suspicious/Malicious (the desktop "install anyway" confirm).
+	#[ts(optional = nullable)]
 	pub force_unsafe: Option<bool>,
 	/// Reuse a clone cached from a prior blocked attempt (the "install anyway"
 	/// retry) instead of cloning the source again.
+	#[ts(optional = nullable)]
 	pub session_id: Option<String>,
 }
 
