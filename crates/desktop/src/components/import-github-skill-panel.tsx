@@ -39,6 +39,7 @@ import { CreateCredentialDialog } from "../pages/settings/components/create-cred
 import { credentialsListQueryOptions } from "../requests/credentials";
 import { gitInstallSkillsMutationOptions } from "../requests/skills";
 import { AgentSelector } from "./agent-selector";
+import { SkillAudit } from "./skill-audit";
 
 interface ImportGithubSkillPanelProps {
 	onDone: () => void;
@@ -721,93 +722,115 @@ export function ImportGithubSkillPanel({
 								) : (
 									<div className="space-y-2">
 										{scannedSkills.map((skill) => (
-											<button
+											<div
 												key={skill.path}
-												type="button"
-												onClick={() => {
-													if (
-														phase === "selecting" &&
-														!isBranchSwitching
-													)
-														togglePath(skill.path);
-												}}
-												disabled={
-													phase !== "selecting" ||
-													isBranchSwitching
-												}
-												className="flex w-full items-start gap-3 rounded-lg border border-border p-3 text-left transition-colors hover:bg-surface-secondary disabled:cursor-not-allowed disabled:opacity-60 data-[selected=true]:border-accent/30 data-[selected=true]:bg-accent/5"
-												data-selected={selectedPaths.has(
-													skill.path,
-												)}
+												className="space-y-1.5"
 											>
-												<Checkbox
-													isSelected={selectedPaths.has(
-														skill.path,
-													)}
-													isDisabled={
+												<button
+													type="button"
+													onClick={() => {
+														if (
+															phase ===
+																"selecting" &&
+															!isBranchSwitching
+														)
+															togglePath(
+																skill.path,
+															);
+													}}
+													disabled={
 														phase !== "selecting" ||
 														isBranchSwitching
 													}
-													onChange={() =>
-														togglePath(skill.path)
-													}
-													aria-label={skill.name}
-												>
-													<Checkbox.Control>
-														<Checkbox.Indicator />
-													</Checkbox.Control>
-												</Checkbox>
-												<div className="min-w-0 flex-1">
-													<div className="flex flex-wrap items-center gap-2">
-														<BookOpenIcon className="size-4 shrink-0 text-muted" />
-														<span className="font-medium text-foreground">
-															{skill.name}
-														</span>
-														{skill.version && (
-															<Chip
-																size="sm"
-																variant="secondary"
-															>
-																v{skill.version}
-															</Chip>
-														)}
-														{skill.author && (
-															<Chip
-																size="sm"
-																variant="secondary"
-															>
-																{skill.author}
-															</Chip>
-														)}
-													</div>
-													{skill.description && (
-														<p className="mt-1 text-sm text-muted">
-															{skill.description}
-														</p>
+													className="flex w-full items-start gap-3 rounded-lg border border-border p-3 text-left transition-colors hover:bg-surface-secondary disabled:cursor-not-allowed disabled:opacity-60 data-[selected=true]:border-accent/30 data-[selected=true]:bg-accent/5"
+													data-selected={selectedPaths.has(
+														skill.path,
 													)}
-												</div>
-												<div
-													onClick={(e) =>
-														e.stopPropagation()
-													}
 												>
-													<Button
-														variant="ghost"
-														size="sm"
-														isIconOnly
-														aria-label={t(
-															"description",
+													<Checkbox
+														isSelected={selectedPaths.has(
+															skill.path,
 														)}
-														onPress={() =>
-															setPreviewSkill(
-																skill,
+														isDisabled={
+															phase !==
+																"selecting" ||
+															isBranchSwitching
+														}
+														onChange={() =>
+															togglePath(
+																skill.path,
 															)
 														}
+														aria-label={skill.name}
 													>
-														<EyeIcon className="size-4" />
-													</Button>
-												</div>
-											</button>
+														<Checkbox.Control>
+															<Checkbox.Indicator />
+														</Checkbox.Control>
+													</Checkbox>
+													<div className="min-w-0 flex-1">
+														<div className="flex flex-wrap items-center gap-2">
+															<BookOpenIcon className="size-4 shrink-0 text-muted" />
+															<span className="font-medium text-foreground">
+																{skill.name}
+															</span>
+															{skill.version && (
+																<Chip
+																	size="sm"
+																	variant="secondary"
+																>
+																	v
+																	{
+																		skill.version
+																	}
+																</Chip>
+															)}
+															{skill.author && (
+																<Chip
+																	size="sm"
+																	variant="secondary"
+																>
+																	{
+																		skill.author
+																	}
+																</Chip>
+															)}
+														</div>
+														{skill.description && (
+															<p className="mt-1 text-sm text-muted">
+																{
+																	skill.description
+																}
+															</p>
+														)}
+													</div>
+													<div
+														onClick={(e) =>
+															e.stopPropagation()
+														}
+													>
+														<Button
+															variant="ghost"
+															size="sm"
+															isIconOnly
+															aria-label={t(
+																"description",
+															)}
+															onPress={() =>
+																setPreviewSkill(
+																	skill,
+																)
+															}
+														>
+															<EyeIcon className="size-4" />
+														</Button>
+													</div>
+												</button>
+												{skill.audit && (
+													<SkillAudit
+														report={skill.audit}
+													/>
+												)}
+											</div>
 										))}
 									</div>
 								)}
