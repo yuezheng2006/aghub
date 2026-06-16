@@ -206,7 +206,9 @@ export function createApi(baseUrl: string, token: string) {
 					.json();
 			},
 			audit(data: AuditRequest): Promise<AuditReportDto> {
-				return client.post("skills/audit", { json: data }).json();
+				return client
+					.post("skills/audit", { json: data, timeout: 60000 })
+					.json();
 			},
 			delete(
 				agent: string,
