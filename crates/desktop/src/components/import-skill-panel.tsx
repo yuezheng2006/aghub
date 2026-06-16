@@ -91,10 +91,19 @@ export function ImportSkillPanel({
 
 	const importPath = useWatch({ control, name: "importPath" });
 	const auditPath = importPath?.trim() || undefined;
-	const { data: skillAudit } = useQuery({
+	const { data: skillAudit, error: auditError } = useQuery({
 		...skillAuditQueryOptions({ api, path: auditPath }),
 	});
-	const auditBlocked = skillAudit?.verdict === "malicious" && !forceUnsafe;
+
+	// Fail closed: once a path is chosen the audit must return a non-malicious
+	// verdict before import is allowed. import_skill does not re-audit, so a
+	// still-running or failed audit has to block submission — otherwise a
+	// malicious skill slips through the pending/error window.
+	const auditPending =
+		Boolean(auditPath) && skillAudit === undefined && auditError == null;
+	const auditFailed = Boolean(auditPath) && auditError != null;
+	const canForceUnsafe = skillAudit?.verdict === "malicious" || auditFailed;
+	const auditBlocked = auditPending || (canForceUnsafe && !forceUnsafe);
 
 	const handleImportClick = async (values: ImportSkillFormValues) => {
 		if (auditBlocked) {
@@ -258,6 +267,17 @@ export function ImportSkillPanel({
 
 						{skillAudit && <SkillAudit report={skillAudit} />}
 
+						{auditFailed && (
+							<Alert status="danger">
+								<Alert.Indicator />
+								<Alert.Content>
+									<Alert.Description>
+										{t("auditFailed")}
+									</Alert.Description>
+								</Alert.Content>
+							</Alert>
+						)}
+
 						<Fieldset>
 							<Fieldset.Group>
 								<Controller
@@ -293,7 +313,7 @@ export function ImportSkillPanel({
 							</Fieldset.Group>
 						</Fieldset>
 
-						{skillAudit?.verdict === "malicious" && (
+						{canForceUnsafe && (
 							<Checkbox
 								isSelected={forceUnsafe}
 								onChange={setForceUnsafe}
@@ -321,7 +341,9 @@ export function ImportSkillPanel({
 							>
 								{importMutation.isPending
 									? t("importing")
-									: t("import")}
+									: auditPending
+										? t("auditing")
+										: t("import")}
 							</Button>
 						</div>
 					</Form>

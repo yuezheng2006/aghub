@@ -557,6 +557,9 @@ export default {
 	importError: "技能匯入失敗：{{error}}",
 	installAnyway: "仍要安裝",
 	auditBlockedHint: "此技能未通過安全審計。請查看下列發現,確認後仍要安裝。",
+	auditing: "審計中",
+	auditFailed:
+		"安全審計未能完成。在審計通過前無法匯入,或勾選下方確認後仍要匯入。",
 	auditVerdictBenign: "良性",
 	auditVerdictSuspicious: "可疑",
 	auditVerdictMalicious: "惡意",
