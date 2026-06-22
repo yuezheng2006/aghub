@@ -29,7 +29,6 @@ fn finding_from_rule(
 	rule: &yara_x::Rule,
 ) -> Finding {
 	let mut severity: Option<Severity> = None;
-	let mut classification: Option<String> = None;
 	let mut category: Option<Category> = None;
 	let mut threat_type: Option<String> = None;
 	let mut flow = Flow::None;
@@ -41,7 +40,6 @@ fn finding_from_rule(
 		if let yara_x::MetaValue::String(s) = value {
 			match key {
 				"severity" => severity = Some(Severity::from_meta(s)),
-				"classification" => classification = Some(s.to_string()),
 				"category" => category = Some(Category::from_meta(s)),
 				"threat_type" => threat_type = Some(s.to_string()),
 				"flow" => flow = Flow::from_meta(s),
@@ -51,15 +49,13 @@ fn finding_from_rule(
 		}
 	}
 
-	// Severity: explicit `severity` wins; else map cisco's `classification`.
-	// TODO(akarachen): security stance — "harmful" → Critical means any cisco
-	// "harmful" hit blocks (Malicious). Drop it to High if you'd rather cisco
-	// hits only warn (Suspicious).
-	let severity = severity.unwrap_or(match classification.as_deref() {
-		Some("harmful") => Severity::Critical,
-		Some("suspicious") => Severity::High,
-		_ => Severity::High,
-	});
+	// Severity stance: an explicit `severity` meta wins. Without one — cisco's
+	// rules carry `classification = "harmful"` instead — we default to High,
+	// i.e. Suspicious (warn), never Critical (block). cisco's rules are broad
+	// generic patterns; Critical is the only blocking tier, so it stays reserved
+	// for the narrow, low-false-positive rules that set `severity = "critical"`
+	// explicitly (aghub ssh-key/curl-pipe-sh/reverse-shell, clawhub host tamper).
+	let severity = severity.unwrap_or(Severity::High);
 
 	// Category: explicit `category` wins; else map cisco's `threat_type`.
 	let category = category

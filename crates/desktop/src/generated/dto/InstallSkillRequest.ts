@@ -9,7 +9,7 @@ export type InstallSkillRequest = {
 	install_all: boolean | null;
 	/**
 	 * When true, install proceeds even if the security audit flags the skill
-	 * as Suspicious/Malicious (the desktop "install anyway" confirm).
+	 * as Malicious (the desktop "install anyway" confirm).
 	 */
 	force_unsafe?: boolean | null;
 	/**

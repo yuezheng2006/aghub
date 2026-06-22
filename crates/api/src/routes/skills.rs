@@ -1475,9 +1475,10 @@ pub async fn install_skill(
 	.map_err(map_repo_discovery_error)?;
 
 	// Security audit: always run and keep the worst report so the install flow
-	// can show it whatever the verdict. A Suspicious/Malicious verdict blocks
-	// the install (mirroring the CLI `add skill` gate) unless the caller opted
-	// in via force_unsafe.
+	// can show it whatever the verdict. The block decision goes through
+	// `skill_audit::decide` (the one policy seam), so only a Malicious verdict
+	// (Action::Block) gates the install — Suspicious warns and proceeds, exactly
+	// like the CLI `add skill` gate. force_unsafe overrides the block.
 	let mut worst_audit: Option<skill_audit::AuditReport> = None;
 	for skill in &selected_skills {
 		let Ok(input) =
@@ -1493,10 +1494,10 @@ pub async fn install_skill(
 			worst_audit = Some(report);
 		}
 	}
-	let unsafe_verdict = worst_audit
-		.as_ref()
-		.is_some_and(|r| !matches!(r.verdict, skill_audit::Verdict::Benign));
-	if unsafe_verdict && !req.force_unsafe.unwrap_or(false) {
+	let blocked_by_audit = worst_audit.as_ref().is_some_and(|r| {
+		matches!(skill_audit::decide(r), skill_audit::Action::Block)
+	});
+	if blocked_by_audit && !req.force_unsafe.unwrap_or(false) {
 		return Ok(Json(InstallSkillResponse {
 			success: false,
 			audit: worst_audit.map(Into::into),
