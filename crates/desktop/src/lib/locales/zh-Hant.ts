@@ -557,6 +557,7 @@ export default {
 	importError: "技能匯入失敗：{{error}}",
 	installAnyway: "仍要安裝",
 	auditBlockedHint: "此技能未通過安全審計。請查看下列發現,確認後仍要安裝。",
+	auditBlockedMalicious: "已攔截：安全審計判定此技能為惡意",
 	auditing: "審計中",
 	auditFailed:
 		"安全審計未能完成。在審計通過前無法匯入,或勾選下方確認後仍要匯入。",
@@ -632,6 +633,11 @@ export default {
 	auditEvidence_indirect_prompt_injection_generic:
 		"透過外部來源的指令操縱進行間接提示注入",
 	auditEvidence_coercive_injection_generic: "工具描述欄位中的脅迫式提示注入",
+	auditEvidence_injection_invisible_chars: "隱藏的零寬或雙向控制字元",
+	auditEvidence_injection_prompt_override: "針對 agent 的提示詞覆寫語句",
+	auditEvidence_injection_hidden_comment: "隱藏在 HTML 註解中的指令",
+	auditEvidence_aghub_dataflow_chain:
+		"讀取機密並外發到網路 — 可能的資料外洩鏈",
 	selectedPath: "已選路徑",
 	file: "檔案",
 	folder: "資料夾",

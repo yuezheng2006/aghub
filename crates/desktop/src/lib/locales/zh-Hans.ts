@@ -558,6 +558,7 @@ export default {
 	importError: "技能导入失败: {{error}}",
 	installAnyway: "仍要安装",
 	auditBlockedHint: "该技能未通过安全审计。请查看下列发现,确认后仍要安装。",
+	auditBlockedMalicious: "已拦截：安全审计判定此技能为恶意",
 	auditing: "审计中",
 	auditFailed:
 		"安全审计未能完成。在审计通过前无法导入,或勾选下方确认后仍要导入。",
@@ -633,6 +634,11 @@ export default {
 	auditEvidence_indirect_prompt_injection_generic:
 		"通过外部来源的指令操纵进行间接提示注入",
 	auditEvidence_coercive_injection_generic: "工具描述字段中的胁迫式提示注入",
+	auditEvidence_injection_invisible_chars: "隐藏的零宽或双向控制字符",
+	auditEvidence_injection_prompt_override: "针对 agent 的提示词覆盖语句",
+	auditEvidence_injection_hidden_comment: "隐藏在 HTML 注释中的指令",
+	auditEvidence_aghub_dataflow_chain:
+		"读取机密并外发到网络 — 可能的数据外泄链",
 	selectedPath: "已选路径",
 	file: "文件",
 	folder: "文件夹",

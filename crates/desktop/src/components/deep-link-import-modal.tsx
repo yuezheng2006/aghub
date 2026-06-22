@@ -153,9 +153,9 @@ export function DeepLinkImportModal({
 						| "error",
 					error: response.success
 						? undefined
-						: ((response.audit_blocked
-								? response.audit?.summary
-								: undefined) ?? t("skillInstallFailed")),
+						: response.audit_blocked
+							? t("auditBlockedMalicious")
+							: t("skillInstallFailed"),
 				}));
 			}
 
