@@ -10,7 +10,7 @@ export type InstallSkillResponse = {
 	 */
 	audit: AuditReportDto | null;
 	/**
-	 * True when the audit blocked the install (`success: false`, no
+	 * True when a Malicious verdict blocked the install (`success: false`, no
 	 * `force_unsafe`); retry with `force_unsafe` + `session_id` to proceed.
 	 */
 	audit_blocked: boolean;
