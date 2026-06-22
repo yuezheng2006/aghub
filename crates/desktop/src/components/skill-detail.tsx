@@ -307,7 +307,12 @@ export function SkillDetail({ group, projectPath }: SkillDetailProps) {
 						</Card.Header>
 
 						<Card.Content className="flex flex-col gap-6">
-							{skillAudit && <SkillAudit report={skillAudit} />}
+							{skillAudit && (
+								<SkillAudit
+									key={skill.source_path ?? undefined}
+									report={skillAudit}
+								/>
+							)}
 
 							{skill.tools.length > 0 && (
 								<div className="space-y-3">

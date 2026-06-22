@@ -265,7 +265,9 @@ export function ImportSkillPanel({
 							</Fieldset.Group>
 						</Fieldset>
 
-						{skillAudit && <SkillAudit report={skillAudit} />}
+						{skillAudit && (
+							<SkillAudit key={auditPath} report={skillAudit} />
+						)}
 
 						{auditFailed && (
 							<Alert status="danger">
