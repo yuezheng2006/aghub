@@ -11,4 +11,9 @@ export type GitInstallRequest = {
 	 * skill as Malicious (the desktop "install anyway" confirm).
 	 */
 	force_unsafe?: boolean | null;
+	/**
+	 * Audit-only phase: audit the selected skills and return the worst verdict
+	 * without installing, so the import UI can show "auditing" before "installing".
+	 */
+	audit_only?: boolean | null;
 };

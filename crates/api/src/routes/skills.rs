@@ -2114,6 +2114,18 @@ pub async fn git_install_skills(
 	let blocked_by_audit = worst_audit.as_ref().is_some_and(|r| {
 		matches!(skill_audit::decide(r), skill_audit::Action::Block)
 	});
+
+	// Audit-only phase: return the verdict without installing, so the import UI
+	// can show "auditing" before "installing" (the clone is kept in the session
+	// for the follow-up install).
+	if req.audit_only.unwrap_or(false) {
+		return Ok(Json(GitInstallResponse {
+			results: Vec::new(),
+			audit: worst_audit.map(Into::into),
+			audit_blocked: blocked_by_audit,
+		}));
+	}
+
 	if blocked_by_audit && !req.force_unsafe.unwrap_or(false) {
 		return Ok(Json(GitInstallResponse {
 			results: Vec::new(),
