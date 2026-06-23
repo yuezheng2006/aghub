@@ -294,6 +294,10 @@ pub struct GitInstallRequest {
 	/// skill as Malicious (the desktop "install anyway" confirm).
 	#[ts(optional = nullable)]
 	pub force_unsafe: Option<bool>,
+	/// Audit-only phase: audit the selected skills and return the worst verdict
+	/// without installing, so the import UI can show "auditing" before "installing".
+	#[ts(optional = nullable)]
+	pub audit_only: Option<bool>,
 }
 
 /// Request to sync (update in-place) an existing skill from a git session.
