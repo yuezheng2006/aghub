@@ -17,4 +17,10 @@ export type InstallSkillRequest = {
 	 * retry) instead of cloning the source again.
 	 */
 	session_id?: string | null;
+	/**
+	 * Audit-only phase: clone + audit and return the verdict + `session_id`
+	 * WITHOUT installing, so the desktop can show the result first and call
+	 * back to install (reusing the session). Nothing is written to disk.
+	 */
+	audit_only?: boolean | null;
 };
