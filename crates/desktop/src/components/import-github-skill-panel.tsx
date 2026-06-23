@@ -28,6 +28,7 @@ import { useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import type {
+	AuditReportDto,
 	GitInstallResultEntry,
 	GitScanSkillEntry,
 } from "../generated/dto";
@@ -107,6 +108,10 @@ export function ImportGithubSkillPanel({
 	>([]);
 	const [scanError, setScanError] = useState<string | null>(null);
 	const [installError, setInstallError] = useState<string | null>(null);
+	const [auditBlocked, setAuditBlocked] = useState(false);
+	const [blockedAudit, setBlockedAudit] = useState<AuditReportDto | null>(
+		null,
+	);
 	const [previewSkill, setPreviewSkill] = useState<GitScanSkillEntry | null>(
 		null,
 	);
@@ -143,6 +148,8 @@ export function ImportGithubSkillPanel({
 			}),
 		onSuccess: (data) => {
 			setScanError(null);
+			setAuditBlocked(false);
+			setBlockedAudit(null);
 			setScannedSkills(data.skills);
 			setSessionId(data.session_id);
 			setBranches(data.branches);
@@ -192,6 +199,18 @@ export function ImportGithubSkillPanel({
 			queryClient,
 			onSuccess: async (data) => {
 				setInstallError(null);
+				// Malicious verdict — the backend installed nothing and kept the
+				// session. Stay on the picker and offer "install anyway" (force).
+				if (data.audit_blocked) {
+					setAuditBlocked(true);
+					setBlockedAudit(data.audit ?? null);
+					setCard2Open(true);
+					setCard3Open(false);
+					setPhase("selecting");
+					return;
+				}
+				setAuditBlocked(false);
+				setBlockedAudit(null);
 				setInstallResults(data.results);
 				setCard2Open(false);
 				setCard3Open(true);
@@ -205,7 +224,7 @@ export function ImportGithubSkillPanel({
 		scanMutation.mutate(values);
 	};
 
-	const handleInstall = (agents: string[]) => {
+	const handleInstall = (agents: string[], force = false) => {
 		setInstallError(null);
 		setCard2Open(false);
 		setCard3Open(true);
@@ -217,6 +236,7 @@ export function ImportGithubSkillPanel({
 				agents,
 				scope: projectPath ? "project" : "global",
 				project_root: projectPath ?? null,
+				force_unsafe: force,
 			},
 			{
 				onError: (error) => {
@@ -866,6 +886,22 @@ export function ImportGithubSkillPanel({
 									)}
 								/>
 
+								{phase === "selecting" && auditBlocked && (
+									<div className="space-y-3 pt-2">
+										<Alert status="danger">
+											<Alert.Indicator />
+											<Alert.Content>
+												<Alert.Description>
+													{t("auditBlockedHint")}
+												</Alert.Description>
+											</Alert.Content>
+										</Alert>
+										{blockedAudit && (
+											<SkillAudit report={blockedAudit} />
+										)}
+									</div>
+								)}
+
 								{phase === "selecting" && (
 									<div className="flex justify-end gap-2 pt-2">
 										<Button
@@ -875,6 +911,11 @@ export function ImportGithubSkillPanel({
 											{t("back")}
 										</Button>
 										<Button
+											variant={
+												auditBlocked
+													? "danger"
+													: "primary"
+											}
 											isDisabled={
 												selectedPaths.size === 0 ||
 												isBranchSwitching
@@ -883,11 +924,14 @@ export function ImportGithubSkillPanel({
 												handleSubmit((values) => {
 													handleInstall(
 														values.selectedAgents,
+														auditBlocked,
 													);
 												})();
 											}}
 										>
-											{t("installSelected")}
+											{auditBlocked
+												? t("installAnyway")
+												: t("installSelected")}
 										</Button>
 									</div>
 								)}

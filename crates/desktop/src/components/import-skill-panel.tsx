@@ -96,9 +96,9 @@ export function ImportSkillPanel({
 	});
 
 	// Fail closed: once a path is chosen the audit must return a non-malicious
-	// verdict before import is allowed. import_skill does not re-audit, so a
-	// still-running or failed audit has to block submission — otherwise a
-	// malicious skill slips through the pending/error window.
+	// verdict before import is allowed. A still-running or failed audit blocks
+	// submission so a malicious skill can't slip through the pending/error
+	// window; the backend re-audits too (force_unsafe carries the override).
 	const auditPending =
 		Boolean(auditPath) && skillAudit === undefined && auditError == null;
 	const auditFailed = Boolean(auditPath) && auditError != null;
@@ -111,6 +111,7 @@ export function ImportSkillPanel({
 		}
 		const body: ImportSkillRequest = {
 			path: values.importPath.trim(),
+			force_unsafe: forceUnsafe,
 		};
 
 		try {
