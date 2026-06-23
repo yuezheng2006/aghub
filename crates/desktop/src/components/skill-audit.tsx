@@ -3,7 +3,7 @@ import {
 	ChevronUpIcon,
 	ShieldCheckIcon,
 } from "@heroicons/react/24/solid";
-import { Button, Card, Chip, Tooltip } from "@heroui/react";
+import { Card, Chip } from "@heroui/react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
@@ -38,6 +38,12 @@ const VERDICT_ICON_CLASS: Record<VerdictDto, string> = {
 	benign: "text-success",
 	suspicious: "text-warning",
 	malicious: "text-danger",
+};
+
+const VERDICT_BADGE_HOVER_BG: Record<VerdictDto, string> = {
+	benign: "hover:bg-success/10",
+	suspicious: "hover:bg-warning/10",
+	malicious: "hover:bg-danger/10",
 };
 
 const SEVERITY_COLOR: Record<SeverityDto, ChipColor> = {
@@ -178,29 +184,38 @@ interface SkillAuditBadgeProps {
 }
 
 /**
- * Compact audit indicator: a single coloured shield whose tooltip carries the
- * verdict + one-line summary. Used where a clean verdict shouldn't cost a whole
- * card (e.g. the skill-detail header) — surface the icon, reveal the detail on
- * hover/focus. Pair with the full {@link SkillAudit} card for non-benign skills.
+ * Compact audit indicator: a single coloured shield that expands on hover into
+ * a tinted pill revealing the verdict label (the grid column animates from 0 to
+ * its content width). Used where a clean verdict shouldn't cost a whole card
+ * (e.g. the skill-detail header). Pair with the full {@link SkillAudit} card for
+ * non-benign skills.
  */
 export function SkillAuditBadge({ report }: SkillAuditBadgeProps) {
 	const { t } = useTranslation();
+	const verdict = report.verdict;
 	return (
-		<Tooltip delay={0}>
-			<Button
-				isIconOnly
-				variant="ghost"
-				size="sm"
-				className={cn("shrink-0", VERDICT_ICON_CLASS[report.verdict])}
-				aria-label={t(VERDICT_LABEL_KEY[report.verdict])}
+		<div
+			role="img"
+			aria-label={`${t(VERDICT_LABEL_KEY[verdict])} · ${t(
+				VERDICT_SUMMARY_KEY[verdict],
+			)}`}
+			className={cn(
+				"group inline-flex shrink-0 items-center rounded-full p-1 transition-colors",
+				VERDICT_BADGE_HOVER_BG[verdict],
+				VERDICT_ICON_CLASS[verdict],
+			)}
+		>
+			<ShieldCheckIcon className="size-4 shrink-0" aria-hidden />
+			<span
+				className={cn(
+					"grid grid-cols-[0fr] transition-[grid-template-columns]",
+					"duration-200 ease-out group-hover:grid-cols-[1fr]",
+				)}
 			>
-				<ShieldCheckIcon className="size-4" />
-			</Button>
-			<Tooltip.Content>
-				{t(VERDICT_LABEL_KEY[report.verdict])}
-				{" · "}
-				{t(VERDICT_SUMMARY_KEY[report.verdict])}
-			</Tooltip.Content>
-		</Tooltip>
+				<span className="overflow-hidden whitespace-nowrap text-xs font-medium opacity-0 transition-opacity duration-200 group-hover:pl-1 group-hover:opacity-100">
+					{t(VERDICT_LABEL_KEY[verdict])}
+				</span>
+			</span>
+		</div>
 	);
 }
