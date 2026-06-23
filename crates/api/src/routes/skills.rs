@@ -1497,6 +1497,20 @@ pub async fn install_skill(
 	let blocked_by_audit = worst_audit.as_ref().is_some_and(|r| {
 		matches!(skill_audit::decide(r), skill_audit::Action::Block)
 	});
+
+	// Audit-only phase: return the verdict (+ session for reuse) without
+	// installing, so the desktop can show "audit first, then install". The
+	// caller decides per policy — benign installs straight away, suspicious
+	// asks for confirmation, malicious requires force_unsafe.
+	if req.audit_only.unwrap_or(false) {
+		return Ok(Json(InstallSkillResponse {
+			success: false,
+			audit: worst_audit.map(Into::into),
+			audit_blocked: blocked_by_audit,
+			session_id: Some(session_id),
+		}));
+	}
+
 	if blocked_by_audit && !req.force_unsafe.unwrap_or(false) {
 		return Ok(Json(InstallSkillResponse {
 			success: false,
