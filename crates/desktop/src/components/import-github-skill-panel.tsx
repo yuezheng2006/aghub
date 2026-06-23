@@ -55,7 +55,13 @@ interface InputFormValues {
 	selectedAgents: string[];
 }
 
-type Phase = "scanning" | "selecting" | "auditing" | "installing" | "done";
+type Phase =
+	| "scanning"
+	| "selecting"
+	| "auditing"
+	| "review"
+	| "installing"
+	| "done";
 
 // Which cards have been reached at least once for a given phase
 function cardReached(card: 1 | 2 | 3, phase: Phase): boolean {
@@ -63,6 +69,7 @@ function cardReached(card: 1 | 2 | 3, phase: Phase): boolean {
 		"scanning",
 		"selecting",
 		"auditing",
+		"review",
 		"installing",
 		"done",
 	];
@@ -114,7 +121,6 @@ export function ImportGithubSkillPanel({
 	>([]);
 	const [scanError, setScanError] = useState<string | null>(null);
 	const [installError, setInstallError] = useState<string | null>(null);
-	const [auditBlocked, setAuditBlocked] = useState(false);
 	const [blockedAudit, setBlockedAudit] = useState<AuditReportDto | null>(
 		null,
 	);
@@ -154,7 +160,6 @@ export function ImportGithubSkillPanel({
 			}),
 		onSuccess: (data) => {
 			setScanError(null);
-			setAuditBlocked(false);
 			setBlockedAudit(null);
 			setScannedSkills(data.skills);
 			setSessionId(data.session_id);
@@ -236,11 +241,12 @@ export function ImportGithubSkillPanel({
 					audit_only: true,
 				});
 				if (audit.audit_blocked) {
-					setAuditBlocked(true);
+					// Stay in the install card and ask to confirm (force) there,
+					// instead of bouncing back to the skill picker.
 					setBlockedAudit(audit.audit ?? null);
-					setCard2Open(true);
-					setCard3Open(false);
-					setPhase("selecting");
+					setCard2Open(false);
+					setCard3Open(true);
+					setPhase("review");
 					return;
 				}
 			}
@@ -254,14 +260,12 @@ export function ImportGithubSkillPanel({
 				audit_only: false,
 			});
 			if (result.audit_blocked) {
-				setAuditBlocked(true);
 				setBlockedAudit(result.audit ?? null);
-				setCard2Open(true);
-				setCard3Open(false);
-				setPhase("selecting");
+				setCard2Open(false);
+				setCard3Open(true);
+				setPhase("review");
 				return;
 			}
-			setAuditBlocked(false);
 			setBlockedAudit(null);
 			setInstallResults(result.results);
 			setCard2Open(false);
@@ -351,7 +355,10 @@ export function ImportGithubSkillPanel({
 	const card1Active = phase === "scanning";
 	const card2Active = phase === "selecting";
 	const card3Active =
-		phase === "auditing" || phase === "installing" || phase === "done";
+		phase === "auditing" ||
+		phase === "review" ||
+		phase === "installing" ||
+		phase === "done";
 	const isBranchSwitching = branchScanMutation.isPending;
 
 	const card2Reached = cardReached(2, phase);
@@ -915,22 +922,6 @@ export function ImportGithubSkillPanel({
 									)}
 								/>
 
-								{phase === "selecting" && auditBlocked && (
-									<div className="space-y-3 pt-2">
-										<Alert status="danger">
-											<Alert.Indicator />
-											<Alert.Content>
-												<Alert.Description>
-													{t("auditBlockedHint")}
-												</Alert.Description>
-											</Alert.Content>
-										</Alert>
-										{blockedAudit && (
-											<SkillAudit report={blockedAudit} />
-										)}
-									</div>
-								)}
-
 								{phase === "selecting" && (
 									<div className="flex justify-end gap-2 pt-2">
 										<Button
@@ -940,11 +931,6 @@ export function ImportGithubSkillPanel({
 											{t("back")}
 										</Button>
 										<Button
-											variant={
-												auditBlocked
-													? "danger"
-													: "primary"
-											}
 											isDisabled={
 												selectedPaths.size === 0 ||
 												isBranchSwitching
@@ -953,14 +939,11 @@ export function ImportGithubSkillPanel({
 												handleSubmit((values) => {
 													handleInstall(
 														values.selectedAgents,
-														auditBlocked,
 													);
 												})();
 											}}
 										>
-											{auditBlocked
-												? t("installAnyway")
-												: t("installSelected")}
+											{t("installSelected")}
 										</Button>
 									</div>
 								)}
@@ -1029,6 +1012,45 @@ export function ImportGithubSkillPanel({
 												? t("auditing")
 												: t("installingSkills")}
 										</p>
+									</div>
+								) : phase === "review" ? (
+									<div className="space-y-3">
+										<Alert status="danger">
+											<Alert.Indicator />
+											<Alert.Content>
+												<Alert.Description>
+													{t("auditBlockedHint")}
+												</Alert.Description>
+											</Alert.Content>
+										</Alert>
+										{blockedAudit && (
+											<SkillAudit report={blockedAudit} />
+										)}
+										<div className="flex justify-end gap-2 pt-2">
+											<Button
+												variant="secondary"
+												onPress={() => {
+													setCard2Open(true);
+													setCard3Open(false);
+													setPhase("selecting");
+												}}
+											>
+												{t("back")}
+											</Button>
+											<Button
+												variant="danger"
+												onPress={() => {
+													handleSubmit((values) => {
+														handleInstall(
+															values.selectedAgents,
+															true,
+														);
+													})();
+												}}
+											>
+												{t("installAnyway")}
+											</Button>
+										</div>
 									</div>
 								) : (
 									<>

@@ -234,7 +234,7 @@ export function SkillDetail({ group, projectPath }: SkillDetailProps) {
 									<h2 className="text-xl font-semibold text-foreground truncate">
 										{skill.name}
 									</h2>
-									{skillAudit?.verdict === "benign" && (
+									{skillAudit && (
 										<SkillAuditBadge report={skillAudit} />
 									)}
 								</div>

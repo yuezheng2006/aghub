@@ -3,12 +3,12 @@ import {
 	Alert,
 	Button,
 	Card,
-	Checkbox,
 	FieldError,
 	Fieldset,
 	Form,
 	Input,
 	Label,
+	Spinner,
 	TextField,
 } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -61,7 +61,6 @@ export function ImportSkillPanel({
 	);
 
 	const [error, setError] = useState<string | null>(null);
-	const [forceUnsafe, setForceUnsafe] = useState(false);
 
 	const {
 		control,
@@ -95,23 +94,22 @@ export function ImportSkillPanel({
 		...skillAuditQueryOptions({ api, path: auditPath }),
 	});
 
-	// Fail closed: once a path is chosen the audit must return a non-malicious
-	// verdict before import is allowed. A still-running or failed audit blocks
-	// submission so a malicious skill can't slip through the pending/error
-	// window; the backend re-audits too (force_unsafe carries the override).
+	// Fail closed: a still-running audit blocks submission so a malicious skill
+	// can't slip through the pending window. A Malicious verdict (or a failed
+	// audit) turns the Import button into "install anyway" (force) instead of
+	// blocking outright; the backend re-audits and honours force_unsafe.
 	const auditPending =
 		Boolean(auditPath) && skillAudit === undefined && auditError == null;
 	const auditFailed = Boolean(auditPath) && auditError != null;
 	const canForceUnsafe = skillAudit?.verdict === "malicious" || auditFailed;
-	const auditBlocked = auditPending || (canForceUnsafe && !forceUnsafe);
 
 	const handleImportClick = async (values: ImportSkillFormValues) => {
-		if (auditBlocked) {
+		if (auditPending) {
 			return;
 		}
 		const body: ImportSkillRequest = {
 			path: values.importPath.trim(),
-			force_unsafe: forceUnsafe,
+			force_unsafe: canForceUnsafe,
 		};
 
 		try {
@@ -151,7 +149,6 @@ export function ImportSkillPanel({
 				shouldDirty: true,
 				shouldValidate: true,
 			});
-			setForceUnsafe(false);
 		}
 	};
 
@@ -162,7 +159,6 @@ export function ImportSkillPanel({
 				shouldDirty: true,
 				shouldValidate: true,
 			});
-			setForceUnsafe(false);
 		}
 	};
 
@@ -266,6 +262,15 @@ export function ImportSkillPanel({
 							</Fieldset.Group>
 						</Fieldset>
 
+						{auditPending && (
+							<Card variant="secondary">
+								<Card.Content className="flex items-center justify-center gap-3 py-6 text-sm text-muted">
+									<Spinner size="sm" />
+									{t("auditing")}
+								</Card.Content>
+							</Card>
+						)}
+
 						{skillAudit && (
 							<SkillAudit key={auditPath} report={skillAudit} />
 						)}
@@ -316,15 +321,6 @@ export function ImportSkillPanel({
 							</Fieldset.Group>
 						</Fieldset>
 
-						{canForceUnsafe && (
-							<Checkbox
-								isSelected={forceUnsafe}
-								onChange={setForceUnsafe}
-							>
-								{t("installAnyway")}
-							</Checkbox>
-						)}
-
 						<div className="flex justify-end gap-2 pt-2">
 							<Button
 								type="button"
@@ -335,18 +331,21 @@ export function ImportSkillPanel({
 							</Button>
 							<Button
 								type="submit"
+								variant={canForceUnsafe ? "danger" : "primary"}
 								isDisabled={
 									importMutation.isPending ||
 									isSubmitting ||
 									skillAgents.length === 0 ||
-									auditBlocked
+									auditPending
 								}
 							>
 								{importMutation.isPending
 									? t("importing")
 									: auditPending
 										? t("auditing")
-										: t("import")}
+										: canForceUnsafe
+											? t("installAnyway")
+											: t("import")}
 							</Button>
 						</div>
 					</Form>

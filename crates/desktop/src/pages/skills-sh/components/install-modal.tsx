@@ -1,4 +1,4 @@
-import { Button, Checkbox, Label, Modal, Spinner } from "@heroui/react";
+import { Button, Card, Checkbox, Label, Modal, Spinner } from "@heroui/react";
 import { useTranslation } from "react-i18next";
 import { AgentSelector } from "../../../components/agent-selector";
 import { InstallTargetSelector } from "../../../components/install-target-selector";
@@ -131,10 +131,12 @@ export function InstallModal({
 						)}
 
 						{phase === "auditing" && (
-							<div className="flex items-center justify-center gap-3 py-10 text-sm text-muted">
-								<Spinner size="sm" />
-								{t("auditing")}
-							</div>
+							<Card variant="secondary">
+								<Card.Content className="flex items-center justify-center gap-3 py-6 text-sm text-muted">
+									<Spinner size="sm" />
+									{t("auditing")}
+								</Card.Content>
+							</Card>
 						)}
 
 						{phase === "review" && audit && (
