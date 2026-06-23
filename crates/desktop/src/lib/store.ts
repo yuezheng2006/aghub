@@ -26,6 +26,7 @@ export {
 	setStarredMcps,
 	setStarredSkills,
 } from "./store/stars";
+export { getTrustedSkills, setTrustedSkills } from "./store/trust";
 export type {
 	IntegrationPreferences,
 	OnboardingProgress,

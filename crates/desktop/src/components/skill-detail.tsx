@@ -9,6 +9,7 @@ import {
 	LinkIcon,
 	MagnifyingGlassIcon,
 	PlusIcon,
+	ShieldCheckIcon,
 	StarIcon as StarIconSolid,
 	TrashIcon,
 } from "@heroicons/react/24/solid";
@@ -22,6 +23,7 @@ import { useLocation } from "wouter";
 import { useAgentAvailability } from "../hooks/use-agent-availability";
 import { useApi } from "../hooks/use-api";
 import { useFavorites } from "../hooks/use-favorites";
+import { useTrustedSkills } from "../hooks/use-trusted-skills";
 import { useCurrentCodeEditor } from "../hooks/use-integrations";
 import { cn, filterItemsByAgentIds } from "../lib/utils";
 import { openWithEditorMutationOptions } from "../requests/integrations";
@@ -73,9 +75,11 @@ export function SkillDetail({ group, projectPath }: SkillDetailProps) {
 
 	const { isSkillStarred, toggleSkillStar } = useFavorites();
 	const isStarred = isSkillStarred(group.items[0].name);
+	const { isSkillTrusted, setSkillTrusted } = useTrustedSkills();
 	const { selectedEditor } = useCurrentCodeEditor();
 
 	const skill = group.items[0];
+	const isTrusted = isSkillTrusted(skill.name);
 	const primaryScope = skill.source ?? "global";
 	const skillQueryScope =
 		primaryScope === "project" && projectPath ? "project" : "global";
@@ -234,9 +238,17 @@ export function SkillDetail({ group, projectPath }: SkillDetailProps) {
 									<h2 className="text-xl font-semibold text-foreground truncate">
 										{skill.name}
 									</h2>
-									{skillAudit && (
-										<SkillAuditBadge report={skillAudit} />
-									)}
+									{skillAudit &&
+										(isTrusted ? (
+											<ShieldCheckIcon
+												className="size-4 shrink-0 text-success"
+												aria-label={t("auditTrusted")}
+											/>
+										) : (
+											<SkillAuditBadge
+												report={skillAudit}
+											/>
+										))}
 								</div>
 								{skill.description && (
 									<Card.Description className="mt-2">
@@ -312,13 +324,50 @@ export function SkillDetail({ group, projectPath }: SkillDetailProps) {
 						</Card.Header>
 
 						<Card.Content className="flex flex-col gap-6">
-							{skillAudit && skillAudit.verdict !== "benign" && (
-								<SkillAudit
-									key={skill.source_path ?? undefined}
-									report={skillAudit}
-									installed
-								/>
-							)}
+							{skillAudit &&
+								skillAudit.verdict !== "benign" &&
+								(isTrusted ? (
+									<div className="flex items-center justify-between gap-3 rounded-lg border border-separator bg-surface-secondary px-3 py-2">
+										<span className="flex items-center gap-2 text-sm text-muted">
+											<ShieldCheckIcon className="size-4 shrink-0 text-success" />
+											{t("auditTrustedHint")}
+										</span>
+										<Button
+											variant="ghost"
+											size="sm"
+											onPress={() =>
+												setSkillTrusted(
+													skill.name,
+													false,
+												)
+											}
+										>
+											{t("untrustSkill")}
+										</Button>
+									</div>
+								) : (
+									<div className="space-y-2">
+										<SkillAudit
+											key={skill.source_path ?? undefined}
+											report={skillAudit}
+											installed
+										/>
+										<div className="flex justify-end">
+											<Button
+												variant="secondary"
+												size="sm"
+												onPress={() =>
+													setSkillTrusted(
+														skill.name,
+														true,
+													)
+												}
+											>
+												{t("trustSkill")}
+											</Button>
+										</div>
+									</div>
+								))}
 
 							{skill.tools.length > 0 && (
 								<div className="space-y-3">

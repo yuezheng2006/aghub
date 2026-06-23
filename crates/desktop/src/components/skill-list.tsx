@@ -16,6 +16,7 @@ import { AgentIcons } from "./agent-icons";
 import { useAgentAvailability } from "../hooks/use-agent-availability";
 import { useApi } from "../hooks/use-api";
 import { useFavorites } from "../hooks/use-favorites";
+import { useTrustedSkills } from "../hooks/use-trusted-skills";
 import { cn, filterItemsByAgentIds } from "../lib/utils";
 import {
 	globalSkillLockQueryOptions,
@@ -161,6 +162,7 @@ export function SkillList({
 	);
 
 	const { isSkillStarred } = useFavorites();
+	const { isSkillTrusted } = useTrustedSkills();
 
 	const filteredByName = useMemo(() => {
 		let items;
@@ -298,7 +300,9 @@ export function SkillList({
 
 	// Helper to render a skill item
 	const renderSkillItem = (skillGroup: SkillGroup) => {
-		const auditVerdict = verdictByName.get(skillGroup.name);
+		const auditVerdict = isSkillTrusted(skillGroup.name)
+			? undefined
+			: verdictByName.get(skillGroup.name);
 		return (
 			<ListBox.Item
 				key={skillGroup.name}
