@@ -55,15 +55,21 @@ interface InputFormValues {
 	selectedAgents: string[];
 }
 
-type Phase = "scanning" | "selecting" | "installing" | "done";
+type Phase = "scanning" | "selecting" | "auditing" | "installing" | "done";
 
 // Which cards have been reached at least once for a given phase
 function cardReached(card: 1 | 2 | 3, phase: Phase): boolean {
-	const order: Phase[] = ["scanning", "selecting", "installing", "done"];
+	const order: Phase[] = [
+		"scanning",
+		"selecting",
+		"auditing",
+		"installing",
+		"done",
+	];
 	const thresholds: Record<1 | 2 | 3, Phase> = {
 		1: "scanning",
 		2: "selecting",
-		3: "installing",
+		3: "auditing",
 	};
 	return order.indexOf(phase) >= order.indexOf(thresholds[card]);
 }
@@ -197,25 +203,6 @@ export function ImportGithubSkillPanel({
 		gitInstallSkillsMutationOptions({
 			api,
 			queryClient,
-			onSuccess: async (data) => {
-				setInstallError(null);
-				// Malicious verdict — the backend installed nothing and kept the
-				// session. Stay on the picker and offer "install anyway" (force).
-				if (data.audit_blocked) {
-					setAuditBlocked(true);
-					setBlockedAudit(data.audit ?? null);
-					setCard2Open(true);
-					setCard3Open(false);
-					setPhase("selecting");
-					return;
-				}
-				setAuditBlocked(false);
-				setBlockedAudit(null);
-				setInstallResults(data.results);
-				setCard2Open(false);
-				setCard3Open(true);
-				setPhase("done");
-			},
 		}),
 	);
 
@@ -224,29 +211,70 @@ export function ImportGithubSkillPanel({
 		scanMutation.mutate(values);
 	};
 
-	const handleInstall = (agents: string[], force = false) => {
+	// Two phases so the audit is a visible step before installing: audit_only
+	// first ("auditing") → if Malicious, block + offer force; otherwise install
+	// ("installing"), reusing the scan's clone. The force retry skips the audit.
+	const handleInstall = async (agents: string[], force = false) => {
+		if (!sessionId) return;
 		setInstallError(null);
-		setCard2Open(false);
-		setCard3Open(true);
-		setPhase("installing");
-		installMutation.mutate(
-			{
-				session_id: sessionId,
-				skill_paths: Array.from(selectedPaths),
-				agents,
-				scope: projectPath ? "project" : "global",
-				project_root: projectPath ?? null,
-				force_unsafe: force,
-			},
-			{
-				onError: (error) => {
-					setInstallError(
-						error instanceof Error ? error.message : String(error),
-					);
+		const base = {
+			session_id: sessionId,
+			skill_paths: Array.from(selectedPaths),
+			agents,
+			scope: projectPath ? "project" : "global",
+			project_root: projectPath ?? null,
+		};
+
+		try {
+			if (!force) {
+				setCard2Open(false);
+				setCard3Open(true);
+				setPhase("auditing");
+				const audit = await installMutation.mutateAsync({
+					...base,
+					force_unsafe: false,
+					audit_only: true,
+				});
+				if (audit.audit_blocked) {
+					setAuditBlocked(true);
+					setBlockedAudit(audit.audit ?? null);
+					setCard2Open(true);
+					setCard3Open(false);
 					setPhase("selecting");
-				},
-			},
-		);
+					return;
+				}
+			}
+
+			setCard2Open(false);
+			setCard3Open(true);
+			setPhase("installing");
+			const result = await installMutation.mutateAsync({
+				...base,
+				force_unsafe: force,
+				audit_only: false,
+			});
+			if (result.audit_blocked) {
+				setAuditBlocked(true);
+				setBlockedAudit(result.audit ?? null);
+				setCard2Open(true);
+				setCard3Open(false);
+				setPhase("selecting");
+				return;
+			}
+			setAuditBlocked(false);
+			setBlockedAudit(null);
+			setInstallResults(result.results);
+			setCard2Open(false);
+			setCard3Open(true);
+			setPhase("done");
+		} catch (error) {
+			setInstallError(
+				error instanceof Error ? error.message : String(error),
+			);
+			setCard2Open(true);
+			setCard3Open(false);
+			setPhase("selecting");
+		}
 	};
 
 	const handleImportAnother = () => {
@@ -322,7 +350,8 @@ export function ImportGithubSkillPanel({
 	// Derived disabled / active states
 	const card1Active = phase === "scanning";
 	const card2Active = phase === "selecting";
-	const card3Active = phase === "installing" || phase === "done";
+	const card3Active =
+		phase === "auditing" || phase === "installing" || phase === "done";
 	const isBranchSwitching = branchScanMutation.isPending;
 
 	const card2Reached = cardReached(2, phase);
@@ -961,7 +990,9 @@ export function ImportGithubSkillPanel({
 							<h2 className="text-base font-semibold text-foreground">
 								{phase === "done"
 									? t("installComplete")
-									: t("installingSkills")}
+									: phase === "auditing"
+										? t("auditing")
+										: t("installingSkills")}
 							</h2>
 							{!card3Open && phase === "done" && (
 								<p className="mt-0.5 text-xs text-muted">
@@ -990,11 +1021,13 @@ export function ImportGithubSkillPanel({
 					>
 						<div className="overflow-hidden px-0.5">
 							<Card.Content className="pt-0">
-								{phase === "installing" ? (
+								{phase === "auditing" || phase === "installing" ? (
 									<div className="flex flex-col items-center gap-3 py-6">
 										<Spinner size="lg" />
 										<p className="text-sm text-muted">
-											{t("installingSkills")}
+											{phase === "auditing"
+												? t("auditing")
+												: t("installingSkills")}
 										</p>
 									</div>
 								) : (
