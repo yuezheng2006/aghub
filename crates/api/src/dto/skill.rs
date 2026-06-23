@@ -19,6 +19,10 @@ pub struct CreateSkillRequest {
 #[ts(export)]
 pub struct ImportSkillRequest {
 	pub path: String,
+	/// When true, import proceeds even if the security audit flags the skill as
+	/// Malicious (the desktop "install anyway" confirm).
+	#[ts(optional = nullable)]
+	pub force_unsafe: Option<bool>,
 }
 
 impl From<CreateSkillRequest> for Skill {
@@ -286,6 +290,10 @@ pub struct GitInstallRequest {
 	pub agents: Vec<String>,
 	pub scope: String,
 	pub project_root: Option<String>,
+	/// When true, install proceeds even if the security audit flags a selected
+	/// skill as Malicious (the desktop "install anyway" confirm).
+	#[ts(optional = nullable)]
+	pub force_unsafe: Option<bool>,
 }
 
 /// Request to sync (update in-place) an existing skill from a git session.
@@ -325,6 +333,12 @@ pub struct GitInstallResultEntry {
 #[ts(export)]
 pub struct GitInstallResponse {
 	pub results: Vec<GitInstallResultEntry>,
+	/// Worst security-audit verdict across the selected skills.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub audit: Option<crate::dto::audit::AuditReportDto>,
+	/// True when a Malicious verdict blocked the install (nothing installed, no
+	/// `force_unsafe`); the session is kept so a forced retry can reuse it.
+	pub audit_blocked: bool,
 }
 
 #[derive(Debug, Serialize, TS)]
