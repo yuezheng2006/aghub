@@ -235,6 +235,7 @@ export default function SkillsPage() {
 					selectionMode="multiple"
 					isMultiSelectMode={isMultiSelectMode}
 					groupBySource={true}
+					showAuditStatus={true}
 				/>
 
 				{isMultiSelectMode && selectedKeys.size > 0 && (

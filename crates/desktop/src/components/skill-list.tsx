@@ -2,23 +2,25 @@ import {
 	BookOpenIcon,
 	ChevronDownIcon,
 	ChevronRightIcon,
+	ShieldExclamationIcon,
 	StarIcon as StarIconSolid,
 } from "@heroicons/react/24/solid";
 import { Chip, Label, ListBox, Spinner } from "@heroui/react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import Fuse from "fuse.js";
 import { useMemo, useState } from "react";
 import { useMultiSelect } from "../hooks/use-multi-select";
 import { useTranslation } from "react-i18next";
-import type { SkillResponse } from "../generated/dto";
+import type { SkillResponse, VerdictDto } from "../generated/dto";
 import { AgentIcons } from "./agent-icons";
 import { useAgentAvailability } from "../hooks/use-agent-availability";
 import { useApi } from "../hooks/use-api";
 import { useFavorites } from "../hooks/use-favorites";
-import { filterItemsByAgentIds } from "../lib/utils";
+import { cn, filterItemsByAgentIds } from "../lib/utils";
 import {
 	globalSkillLockQueryOptions,
 	projectSkillLockQueryOptions,
+	skillAuditQueryOptions,
 } from "../requests/skills";
 
 interface SkillGroup {
@@ -43,6 +45,8 @@ interface SkillListProps {
 	projectPath?: string;
 	selectionMode?: "none" | "single" | "multiple";
 	isMultiSelectMode?: boolean;
+	/** Audit every listed skill and flag the non-benign ones inline. */
+	showAuditStatus?: boolean;
 }
 
 export function SkillList({
@@ -55,6 +59,7 @@ export function SkillList({
 	projectPath,
 	selectionMode = "single",
 	isMultiSelectMode = false,
+	showAuditStatus = false,
 }: SkillListProps) {
 	const { t } = useTranslation();
 	const api = useApi();
@@ -110,6 +115,37 @@ export function SkillList({
 			description: items.find((s) => s.description)?.description ?? "",
 		}));
 	}, [visibleSkills]);
+
+	// Audit every listed skill (cached, shared key with the detail view) so the
+	// list can flag risky skills at a glance. Only enabled where it's wanted.
+	const auditTargets = useMemo(
+		() =>
+			showAuditStatus
+				? groupedByName.map((group) => ({
+						name: group.name,
+						path:
+							group.items.find((item) => item.source_path)
+								?.source_path ?? undefined,
+					}))
+				: [],
+		[showAuditStatus, groupedByName],
+	);
+	const auditResults = useQueries({
+		queries: auditTargets.map((target) =>
+			skillAuditQueryOptions({
+				api,
+				path: target.path,
+				staleTime: 5 * 60_000,
+			}),
+		),
+	});
+	const verdictByName = new Map<string, VerdictDto>();
+	auditTargets.forEach((target, index) => {
+		const verdict = auditResults[index]?.data?.verdict;
+		if (verdict && verdict !== "benign") {
+			verdictByName.set(target.name, verdict);
+		}
+	});
 
 	const fuse = useMemo(
 		() =>
@@ -261,25 +297,46 @@ export function SkillList({
 	});
 
 	// Helper to render a skill item
-	const renderSkillItem = (skillGroup: SkillGroup) => (
-		<ListBox.Item
-			key={skillGroup.name}
-			id={skillGroup.name}
-			textValue={skillGroup.name}
-			className="data-selected:bg-surface"
-		>
-			<div className="flex w-full items-center gap-2">
-				<div className="relative inline-flex size-4 shrink-0 items-center justify-center">
-					<BookOpenIcon className="size-4 text-muted" />
-					{isSkillStarred(skillGroup.name) && (
-						<StarIconSolid className="absolute -bottom-1 -left-1 size-2.5 text-warning" />
+	const renderSkillItem = (skillGroup: SkillGroup) => {
+		const auditVerdict = verdictByName.get(skillGroup.name);
+		return (
+			<ListBox.Item
+				key={skillGroup.name}
+				id={skillGroup.name}
+				textValue={skillGroup.name}
+				className="data-selected:bg-surface"
+			>
+				<div className="flex w-full items-center gap-2">
+					<div className="relative inline-flex size-4 shrink-0 items-center justify-center">
+						<BookOpenIcon className="size-4 text-muted" />
+						{isSkillStarred(skillGroup.name) && (
+							<StarIconSolid className="absolute -bottom-1 -left-1 size-2.5 text-warning" />
+						)}
+					</div>
+					<Label className="flex-1 truncate">{skillGroup.name}</Label>
+					{auditVerdict && (
+						<ShieldExclamationIcon
+							aria-label={t(
+								auditVerdict === "malicious"
+									? "auditVerdictMalicious"
+									: "auditVerdictSuspicious",
+							)}
+							className={cn(
+								"size-4 shrink-0",
+								auditVerdict === "malicious"
+									? "text-danger"
+									: "text-warning",
+							)}
+						/>
 					)}
+					<AgentIcons
+						items={skillGroup.items}
+						overflowVariant="square"
+					/>
 				</div>
-				<Label className="flex-1 truncate">{skillGroup.name}</Label>
-				<AgentIcons items={skillGroup.items} overflowVariant="square" />
-			</div>
-		</ListBox.Item>
-	);
+			</ListBox.Item>
+		);
+	};
 
 	if (groupBySource) {
 		if (isGroupingLoading) {

@@ -34,7 +34,7 @@ import {
 	skillTreeQueryOptions,
 } from "../requests/skills";
 import { ManageSkillAgentsDialog } from "./manage-skill-agents-dialog";
-import { SkillAudit } from "./skill-audit";
+import { SkillAudit, SkillAuditBadge } from "./skill-audit";
 import {
 	DeleteSkillDialog,
 	DeleteSkillLocationDialog,
@@ -230,9 +230,14 @@ export function SkillDetail({ group, projectPath }: SkillDetailProps) {
 					<Card>
 						<Card.Header className="flex flex-row items-start justify-between gap-3">
 							<div className="min-w-0 flex-1">
-								<h2 className="text-xl font-semibold text-foreground truncate">
-									{skill.name}
-								</h2>
+								<div className="flex items-center gap-1.5">
+									<h2 className="text-xl font-semibold text-foreground truncate">
+										{skill.name}
+									</h2>
+									{skillAudit?.verdict === "benign" && (
+										<SkillAuditBadge report={skillAudit} />
+									)}
+								</div>
 								{skill.description && (
 									<Card.Description className="mt-2">
 										{skill.description}
@@ -307,7 +312,7 @@ export function SkillDetail({ group, projectPath }: SkillDetailProps) {
 						</Card.Header>
 
 						<Card.Content className="flex flex-col gap-6">
-							{skillAudit && (
+							{skillAudit && skillAudit.verdict !== "benign" && (
 								<SkillAudit
 									key={skill.source_path ?? undefined}
 									report={skillAudit}

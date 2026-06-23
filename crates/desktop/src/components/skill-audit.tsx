@@ -3,7 +3,7 @@ import {
 	ChevronUpIcon,
 	ShieldCheckIcon,
 } from "@heroicons/react/24/solid";
-import { Card, Chip } from "@heroui/react";
+import { Button, Card, Chip, Tooltip } from "@heroui/react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
@@ -32,6 +32,12 @@ const VERDICT_SUMMARY_KEY: Record<VerdictDto, string> = {
 	benign: "auditSummaryBenign",
 	suspicious: "auditSummarySuspicious",
 	malicious: "auditSummaryMalicious",
+};
+
+const VERDICT_ICON_CLASS: Record<VerdictDto, string> = {
+	benign: "text-success",
+	suspicious: "text-warning",
+	malicious: "text-danger",
 };
 
 const SEVERITY_COLOR: Record<SeverityDto, ChipColor> = {
@@ -164,5 +170,37 @@ export function SkillAudit({ report, className }: SkillAuditProps) {
 				)}
 			</Card.Content>
 		</Card>
+	);
+}
+
+interface SkillAuditBadgeProps {
+	report: AuditReportDto;
+}
+
+/**
+ * Compact audit indicator: a single coloured shield whose tooltip carries the
+ * verdict + one-line summary. Used where a clean verdict shouldn't cost a whole
+ * card (e.g. the skill-detail header) — surface the icon, reveal the detail on
+ * hover/focus. Pair with the full {@link SkillAudit} card for non-benign skills.
+ */
+export function SkillAuditBadge({ report }: SkillAuditBadgeProps) {
+	const { t } = useTranslation();
+	return (
+		<Tooltip delay={0}>
+			<Button
+				isIconOnly
+				variant="ghost"
+				size="sm"
+				className={cn("shrink-0", VERDICT_ICON_CLASS[report.verdict])}
+				aria-label={t(VERDICT_LABEL_KEY[report.verdict])}
+			>
+				<ShieldCheckIcon className="size-4" />
+			</Button>
+			<Tooltip.Content>
+				{t(VERDICT_LABEL_KEY[report.verdict])}
+				{" · "}
+				{t(VERDICT_SUMMARY_KEY[report.verdict])}
+			</Tooltip.Content>
+		</Tooltip>
 	);
 }
