@@ -1151,6 +1151,24 @@ pub fn import_skill(
 	let mut manager = build_manager_from_resolved(&agent, &resolved)?;
 	let request = body.into_inner();
 
+	// Security audit before importing — defense in depth (the desktop also
+	// audits the path and asks to confirm before submitting). A Malicious
+	// verdict refuses the import unless the caller opted in via force_unsafe.
+	if let Ok(input) = skill_audit::AuditInput::from_skill_path(
+		std::path::Path::new(&request.path),
+	) {
+		let report = skill_audit::audit(&input);
+		if matches!(skill_audit::decide(&report), skill_audit::Action::Block)
+			&& !request.force_unsafe.unwrap_or(false)
+		{
+			return Err(ApiError::new(
+				Status::Forbidden,
+				format!("Refusing to import: {}", report.summary),
+				"SKILL_AUDIT_BLOCKED",
+			));
+		}
+	}
+
 	// Load configuration before adding skill
 	manager.load().map_err(ApiError::from)?;
 
@@ -2076,6 +2094,34 @@ pub async fn git_install_skills(
 		})
 		.collect::<Result<Vec<_>, _>>()?;
 
+	// Security audit before installing any selected skill. A Malicious verdict
+	// blocks the whole install unless force_unsafe; the session is kept so a
+	// forced retry reuses the same clone.
+	let mut worst_audit: Option<skill_audit::AuditReport> = None;
+	for (_, full_path) in &selected_paths {
+		let Ok(input) = skill_audit::AuditInput::from_skill_path(full_path)
+		else {
+			continue;
+		};
+		let report = skill_audit::audit(&input);
+		if worst_audit.as_ref().is_none_or(|worst| {
+			audit_verdict_rank(&report.verdict)
+				> audit_verdict_rank(&worst.verdict)
+		}) {
+			worst_audit = Some(report);
+		}
+	}
+	let blocked_by_audit = worst_audit.as_ref().is_some_and(|r| {
+		matches!(skill_audit::decide(r), skill_audit::Action::Block)
+	});
+	if blocked_by_audit && !req.force_unsafe.unwrap_or(false) {
+		return Ok(Json(GitInstallResponse {
+			results: Vec::new(),
+			audit: worst_audit.map(Into::into),
+			audit_blocked: true,
+		}));
+	}
+
 	for (relative_dir, full_path) in selected_paths {
 		let mut installed = false;
 
@@ -2127,7 +2173,11 @@ pub async fn git_install_skills(
 		map.remove(&req.session_id);
 	}
 
-	Ok(Json(GitInstallResponse { results }))
+	Ok(Json(GitInstallResponse {
+		results,
+		audit: worst_audit.map(Into::into),
+		audit_blocked: false,
+	}))
 }
 
 /// Replace existing skill installations in-place from a previously-scanned

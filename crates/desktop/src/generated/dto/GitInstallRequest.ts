@@ -6,4 +6,9 @@ export type GitInstallRequest = {
 	agents: Array<string>;
 	scope: string;
 	project_root: string | null;
+	/**
+	 * When true, install proceeds even if the security audit flags a selected
+	 * skill as Malicious (the desktop "install anyway" confirm).
+	 */
+	force_unsafe?: boolean | null;
 };
