@@ -2,7 +2,7 @@ import { Alert, Button, Card, Modal } from "@heroui/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { TransportDto } from "../generated/dto";
+import type { AuditReportDto, TransportDto } from "../generated/dto";
 import { useAgentAvailability } from "../hooks/use-agent-availability";
 import { useApi } from "../hooks/use-api";
 import { useInstallTarget } from "../hooks/use-install-target";
@@ -17,6 +17,7 @@ import { capture } from "../lib/analytics";
 import { AgentSelector } from "./agent-selector";
 import { InstallTargetSelector } from "./install-target-selector";
 import { ResultStatusItem } from "./result-status-item";
+import { SkillAudit } from "./skill-audit";
 import { SkillInfoCard } from "./skill-info-card";
 
 interface DeepLinkImportModalProps {
@@ -29,7 +30,18 @@ interface InstallVariables {
 	selectedAgents: Set<string>;
 	installToProject: boolean;
 	selectedProject: { id: string; path: string } | null;
+	/** Set on the "install anyway" retry after a Malicious verdict blocked it. */
+	force: boolean;
+	sessionId: string | null;
 }
+
+type InstallOutcome =
+	| { kind: "results"; results: InstallResult[] }
+	| {
+			kind: "blocked";
+			audit: AuditReportDto | null;
+			sessionId: string | null;
+	  };
 
 function transportLabel(transport: TransportDto): string {
 	if (transport.type === "streamable_http") {
@@ -123,7 +135,7 @@ export function DeepLinkImportModal({
 	}, [compatibleAgents]);
 
 	const installMutation = useMutation<
-		InstallResult[],
+		InstallOutcome,
 		Error,
 		InstallVariables,
 		{ pendingResults: InstallResult[] }
@@ -142,21 +154,31 @@ export function DeepLinkImportModal({
 					scope: variables.installToProject ? "project" : "global",
 					project_path: variables.selectedProject?.path ?? null,
 					install_all: false,
-					force_unsafe: false,
-					session_id: null,
+					force_unsafe: variables.force,
+					session_id: variables.sessionId,
 				});
 
-				return pendingResults.map((result) => ({
-					...result,
-					status: (response.success ? "success" : "error") as
-						| "success"
-						| "error",
-					error: response.success
-						? undefined
-						: response.audit_blocked
-							? t("auditBlockedMalicious")
+				// Malicious verdict — show the audit and let the user force.
+				if (response.audit_blocked) {
+					return {
+						kind: "blocked",
+						audit: response.audit ?? null,
+						sessionId: response.session_id ?? null,
+					};
+				}
+
+				return {
+					kind: "results",
+					results: pendingResults.map((result) => ({
+						...result,
+						status: (response.success ? "success" : "error") as
+							| "success"
+							| "error",
+						error: response.success
+							? undefined
 							: t("skillInstallFailed"),
-				}));
+					})),
+				};
 			}
 
 			const scope = variables.installToProject ? "project" : "global";
@@ -173,10 +195,13 @@ export function DeepLinkImportModal({
 				),
 			);
 
-			return pendingResults.map((result) => ({
-				...result,
-				status: "success" as const,
-			}));
+			return {
+				kind: "results",
+				results: pendingResults.map((result) => ({
+					...result,
+					status: "success" as const,
+				})),
+			};
 		},
 		onMutate: (variables) => {
 			const pendingResults = buildPendingResults(
@@ -185,7 +210,11 @@ export function DeepLinkImportModal({
 			);
 			return { pendingResults };
 		},
-		onSuccess: (_data, variables) => {
+		onSuccess: (data, variables) => {
+			// Blocked by audit — nothing installed, don't invalidate or report.
+			if (data.kind === "blocked") {
+				return;
+			}
 			if (intent?.kind === "skill-market-install") {
 				queryClient.invalidateQueries({
 					queryKey: queryKeys.skills.all(),
@@ -208,7 +237,7 @@ export function DeepLinkImportModal({
 		},
 	});
 
-	const handleInstall = () => {
+	const handleInstall = (force = false, sessionId: string | null = null) => {
 		if (!intent || installMutation.isPending) {
 			return;
 		}
@@ -218,6 +247,8 @@ export function DeepLinkImportModal({
 			selectedAgents,
 			installToProject,
 			selectedProject,
+			force,
+			sessionId,
 		});
 	};
 
@@ -243,9 +274,15 @@ export function DeepLinkImportModal({
 		}
 	};
 
-	const results =
-		installMutation.data ?? installMutation.context?.pendingResults ?? [];
+	const outcome = installMutation.data ?? null;
+	const blocked = outcome?.kind === "blocked" ? outcome : null;
 	const isInstalling = installMutation.isPending;
+	const results: InstallResult[] =
+		outcome?.kind === "results"
+			? outcome.results
+			: isInstalling
+				? (installMutation.context?.pendingResults ?? [])
+				: [];
 	const error = installMutation.error?.message ?? null;
 	const requiresExecutableConsent =
 		intent?.kind === "mcp-config-install" &&
@@ -434,7 +471,23 @@ export function DeepLinkImportModal({
 							</div>
 						)}
 
-						{results.length === 0 && (
+						{blocked && (
+							<div className="space-y-3">
+								<Alert status="danger">
+									<Alert.Indicator />
+									<Alert.Content>
+										<Alert.Description>
+											{t("auditBlockedHint")}
+										</Alert.Description>
+									</Alert.Content>
+								</Alert>
+								{blocked.audit && (
+									<SkillAudit report={blocked.audit} />
+								)}
+							</div>
+						)}
+
+						{results.length === 0 && !blocked && (
 							<div className="space-y-4">
 								<p className="text-sm text-muted">
 									{intent?.kind === "mcp-config-install"
@@ -487,13 +540,30 @@ export function DeepLinkImportModal({
 					</Modal.Body>
 
 					<Modal.Footer>
-						{results.length === 0 ? (
+						{blocked ? (
 							<>
 								<Button slot="close" variant="secondary">
 									{t("cancel")}
 								</Button>
 								<Button
-									onPress={handleInstall}
+									variant="danger"
+									onPress={() =>
+										handleInstall(true, blocked.sessionId)
+									}
+									isDisabled={isInstalling}
+								>
+									{isInstalling
+										? t("installing")
+										: t("installAnyway")}
+								</Button>
+							</>
+						) : results.length === 0 ? (
+							<>
+								<Button slot="close" variant="secondary">
+									{t("cancel")}
+								</Button>
+								<Button
+									onPress={() => handleInstall()}
 									isDisabled={
 										selectedAgents.size === 0 ||
 										isInstalling ||
