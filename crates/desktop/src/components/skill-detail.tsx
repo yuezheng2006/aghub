@@ -316,6 +316,7 @@ export function SkillDetail({ group, projectPath }: SkillDetailProps) {
 								<SkillAudit
 									key={skill.source_path ?? undefined}
 									report={skillAudit}
+									installed
 								/>
 							)}
 

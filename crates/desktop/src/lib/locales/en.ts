@@ -607,6 +607,8 @@ export default {
 	auditSummarySuspicious:
 		"Suspicious behavior found — review the findings below",
 	auditSummaryMalicious: "Malicious behavior found — install with caution",
+	auditSummarySuspiciousInstalled: "This skill shows suspicious behavior",
+	auditSummaryMaliciousInstalled: "This skill shows malicious behavior",
 	auditFindingCount_one: "{{count}} finding",
 	auditFindingCount_other: "{{count}} findings",
 	selectedPath: "Selected Path",

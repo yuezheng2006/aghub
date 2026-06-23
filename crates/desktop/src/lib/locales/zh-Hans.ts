@@ -583,6 +583,8 @@ export default {
 	auditSummaryBenign: "未发现可疑行为",
 	auditSummarySuspicious: "发现可疑行为,建议查看下方详情",
 	auditSummaryMalicious: "发现恶意行为,请谨慎安装",
+	auditSummarySuspiciousInstalled: "此技能存在可疑行为",
+	auditSummaryMaliciousInstalled: "此技能存在恶意行为",
 	auditFindingCount_other: "{{count}} 项",
 	auditEvidence_aghub_credential_file_exfil:
 		"读取 .ssh/.env/凭据文件并通过网络外发",

@@ -308,27 +308,28 @@ export function SkillList({
 			>
 				<div className="flex w-full items-center gap-2">
 					<div className="relative inline-flex size-4 shrink-0 items-center justify-center">
-						<BookOpenIcon className="size-4 text-muted" />
+						{auditVerdict ? (
+							<ShieldExclamationIcon
+								aria-label={t(
+									auditVerdict === "malicious"
+										? "auditVerdictMalicious"
+										: "auditVerdictSuspicious",
+								)}
+								className={cn(
+									"size-4",
+									auditVerdict === "malicious"
+										? "text-danger"
+										: "text-warning",
+								)}
+							/>
+						) : (
+							<BookOpenIcon className="size-4 text-muted" />
+						)}
 						{isSkillStarred(skillGroup.name) && (
 							<StarIconSolid className="absolute -bottom-1 -left-1 size-2.5 text-warning" />
 						)}
 					</div>
 					<Label className="flex-1 truncate">{skillGroup.name}</Label>
-					{auditVerdict && (
-						<ShieldExclamationIcon
-							aria-label={t(
-								auditVerdict === "malicious"
-									? "auditVerdictMalicious"
-									: "auditVerdictSuspicious",
-							)}
-							className={cn(
-								"size-4 shrink-0",
-								auditVerdict === "malicious"
-									? "text-danger"
-									: "text-warning",
-							)}
-						/>
-					)}
 					<AgentIcons
 						items={skillGroup.items}
 						overflowVariant="square"

@@ -54,6 +54,14 @@ const SEVERITY_COLOR: Record<SeverityDto, ChipColor> = {
 	critical: "danger",
 };
 
+const SEVERITY_RANK: Record<SeverityDto, number> = {
+	critical: 4,
+	high: 3,
+	medium: 2,
+	low: 1,
+	info: 0,
+};
+
 const SEVERITY_LABEL_KEY: Record<SeverityDto, string> = {
 	info: "auditSeverityInfo",
 	low: "auditSeverityLow",
@@ -74,9 +82,19 @@ const CATEGORY_LABEL_KEY: Record<CategoryDto, string> = {
 	other: "auditCategoryOther",
 };
 
+// Summaries for an already-installed skill (detail view) — present-tense,
+// without the pre-install "install with caution" call to action.
+const VERDICT_SUMMARY_INSTALLED_KEY: Record<VerdictDto, string> = {
+	benign: "auditSummaryBenign",
+	suspicious: "auditSummarySuspiciousInstalled",
+	malicious: "auditSummaryMaliciousInstalled",
+};
+
 interface SkillAuditProps {
 	report: AuditReportDto;
 	className?: string;
+	/** Detail view of an installed skill — use present-tense summaries. */
+	installed?: boolean;
 }
 
 /**
@@ -89,11 +107,19 @@ interface SkillAuditProps {
  * to the backend's English `evidence`); the rule category and file location are
  * secondary. The internal rule id is intentionally not shown.
  */
-export function SkillAudit({ report, className }: SkillAuditProps) {
+export function SkillAudit({ report, className, installed }: SkillAuditProps) {
 	const { t } = useTranslation();
 	const findingCount = report.findings.length;
 	const hasFindings = findingCount > 0;
 	const [expanded, setExpanded] = useState(report.verdict !== "benign");
+
+	// Worst first: Critical → Info, so the most serious risk is at the top.
+	const sortedFindings = [...report.findings].sort(
+		(a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity],
+	);
+	const summaryKey = installed
+		? VERDICT_SUMMARY_INSTALLED_KEY[report.verdict]
+		: VERDICT_SUMMARY_KEY[report.verdict];
 
 	return (
 		<Card variant="secondary" className={className}>
@@ -119,7 +145,7 @@ export function SkillAudit({ report, className }: SkillAuditProps) {
 						{t(VERDICT_LABEL_KEY[report.verdict])}
 					</Chip>
 					<span className="min-w-0 flex-1 truncate text-sm text-muted">
-						{t(VERDICT_SUMMARY_KEY[report.verdict])}
+						{t(summaryKey)}
 					</span>
 					{hasFindings && (
 						<span className="shrink-0 text-xs tabular-nums text-muted">
@@ -142,7 +168,7 @@ export function SkillAudit({ report, className }: SkillAuditProps) {
 
 				{expanded && hasFindings && (
 					<ul className="space-y-2.5 border-t border-separator pt-3">
-						{report.findings.map((f) => (
+						{sortedFindings.map((f) => (
 							<li
 								key={`${f.rule_id}:${f.file}:${f.line ?? 0}`}
 								className="flex items-start gap-2.5"
