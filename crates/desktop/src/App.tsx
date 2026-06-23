@@ -24,6 +24,7 @@ import { initStore } from "./lib/store";
 import InferenceProvidersPage from "./pages/inference-providers";
 import PluginsPage from "./pages/plugins";
 import ProjectDetailPage from "./pages/project/detail";
+import PromptsPage from "./pages/prompts";
 import SettingsPage from "./pages/settings";
 import CustomAgentsPage from "./pages/settings/custom-agents";
 import MCPServersPage from "./pages/settings/mcp-servers";
@@ -273,6 +274,19 @@ function App() {
 													}
 												>
 													<SubAgentsPage />
+												</Suspense>
+											</ErrorBoundary>
+										</MainLayout>
+									</Route>
+									<Route path="/prompts">
+										<MainLayout>
+											<ErrorBoundary>
+												<Suspense
+													fallback={
+														<SkillsPageSkeleton />
+													}
+												>
+													<PromptsPage />
 												</Suspense>
 											</ErrorBoundary>
 										</MainLayout>

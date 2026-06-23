@@ -1,5 +1,6 @@
 import {
 	BookOpenIcon,
+	ChatBubbleBottomCenterTextIcon,
 	CpuChipIcon,
 	KeyIcon,
 	ServerIcon,
@@ -60,6 +61,12 @@ const SIDEBAR_ITEM_DEFINITIONS: Record<SidebarItemId, SidebarItemDefinition> = {
 		labelKey: "subAgents",
 		href: "/sub-agents",
 		icon: CpuChipIcon,
+	},
+	prompts: {
+		id: "prompts",
+		labelKey: "prompts",
+		href: "/prompts",
+		icon: ChatBubbleBottomCenterTextIcon,
 	},
 	plugins: {
 		id: "plugins",
