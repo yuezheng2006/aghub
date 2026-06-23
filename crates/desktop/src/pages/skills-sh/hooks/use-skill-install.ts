@@ -1,7 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { AuditReportDto, MarketSkill } from "../../../generated/dto";
+import type {
+	InstallSkillRequest,
+	AuditReportDto,
+	MarketSkill,
+} from "../../../generated/dto";
 import { useAgentAvailability } from "../../../hooks/use-agent-availability";
 import { useApi } from "../../../hooks/use-api";
 import { useInstallTarget } from "../../../hooks/use-install-target";
@@ -12,6 +16,18 @@ import {
 } from "../../../lib/install-utils";
 import { installSkillMutationOptions } from "../../../requests/skills";
 import { capture, captureException } from "../../../lib/analytics";
+
+/**
+ * Install runs in two phases so the audit is a visible step before anything is
+ * written: `auditing` (clone + audit) → either install straight away (Benign)
+ * or `review` (Suspicious asks to confirm, Malicious asks to force) → `installing`.
+ */
+export type InstallPhase =
+	| "picker"
+	| "auditing"
+	| "review"
+	| "installing"
+	| "done";
 
 export function useSkillInstall() {
 	const { t } = useTranslation();
@@ -43,10 +59,9 @@ export function useSkillInstall() {
 		() => new Set(),
 	);
 	const [installResults, setInstallResults] = useState<InstallResult[]>([]);
-	const [isInstalling, setIsInstalling] = useState(false);
 	const [installAll, setInstallAll] = useState(false);
+	const [phase, setPhase] = useState<InstallPhase>("picker");
 	const [audit, setAudit] = useState<AuditReportDto | null>(null);
-	const [auditBlocked, setAuditBlocked] = useState(false);
 	const [pendingSessionId, setPendingSessionId] = useState<string | null>(
 		null,
 	);
@@ -57,105 +72,133 @@ export function useSkillInstall() {
 			supportsSkillMutation(a, installToProject ? "project" : "global"),
 	);
 
-	const handleInstallClick = (skill: MarketSkill) => {
-		setSelectedSkill(skill);
+	const resetState = () => {
 		setSelectedAgents(new Set());
 		setInstallResults([]);
 		setInstallAll(false);
+		setPhase("picker");
 		setAudit(null);
-		setAuditBlocked(false);
 		setPendingSessionId(null);
+	};
+
+	const handleInstallClick = (skill: MarketSkill) => {
+		setSelectedSkill(skill);
+		resetState();
 		resetInstallTarget();
 		setInstallModalOpen(true);
 	};
 
-	// One install pass: clone → audit → install. The audit report always comes
-	// back and is shown in the flow; a Suspicious/Malicious verdict blocks the
-	// install (with a session_id), and the "install anyway" retry calls this
-	// again with force + that session_id so the already-cloned source is
-	// reused instead of re-cloned.
+	const buildRequest = (
+		skill: MarketSkill,
+		overrides: Partial<InstallSkillRequest>,
+	): InstallSkillRequest => ({
+		source: skill.source,
+		agents: Array.from(selectedAgents),
+		skills: installAll ? [] : [skill.name],
+		scope: installToProject ? "project" : "global",
+		project_path: selectedProject?.path ?? null,
+		install_all: installAll,
+		force_unsafe: false,
+		session_id: null,
+		audit_only: false,
+		...overrides,
+	});
+
+	const errorResults = (err: unknown) =>
+		buildPendingResults(selectedAgents, availableAgents).map((result) => ({
+			...result,
+			status: "error" as const,
+			error: err instanceof Error ? err.message : String(err),
+		}));
+
+	// Phase 2 — actually install, reusing the clone the audit already made.
+	// Benign reaches here automatically; Suspicious/Malicious only on confirm.
 	const runInstall = async (
-		forceUnsafe: boolean,
+		skill: MarketSkill,
 		sessionId: string | null,
+		force: boolean,
 	) => {
-		if (!selectedSkill) return;
-		if (selectedAgents.size === 0) return;
-		if (installToProject && !selectedProjectId) return;
-
-		setIsInstalling(true);
-		setAuditBlocked(false);
-
 		const pendingResults = buildPendingResults(
 			selectedAgents,
 			availableAgents,
 		);
 		setInstallResults(pendingResults);
-
+		setPhase("installing");
 		try {
-			const response = await installMutation.mutateAsync({
-				source: selectedSkill.source,
-				agents: Array.from(selectedAgents),
-				skills: installAll ? [] : [selectedSkill.name],
-				scope: installToProject ? "project" : "global",
-				project_path: selectedProject?.path ?? null,
-				install_all: installAll,
-				force_unsafe: forceUnsafe,
-				session_id: sessionId,
-			});
-
+			const response = await installMutation.mutateAsync(
+				buildRequest(skill, {
+					force_unsafe: force,
+					session_id: sessionId,
+					audit_only: false,
+				}),
+			);
 			setAudit(response.audit ?? null);
-
-			if (response.audit_blocked) {
-				setAuditBlocked(true);
-				setPendingSessionId(response.session_id ?? null);
-				setInstallResults([]);
-				setIsInstalling(false);
-				return;
-			}
-
-			const updatedResults = pendingResults.map((result) => ({
-				...result,
-				status: (response.success ? "success" : "error") as
-					| "success"
-					| "error",
-				error: response.success ? undefined : t("skillInstallFailed"),
-			}));
-
 			if (response.success) {
 				capture("skill installed", {
-					skill_source: selectedSkill.source,
+					skill_source: skill.source,
 					agents: Array.from(selectedAgents),
 					scope: installToProject ? "project" : "global",
 					install_all: installAll,
 				});
 			}
-
-			setInstallResults(updatedResults);
+			setInstallResults(
+				pendingResults.map((result) => ({
+					...result,
+					status: (response.success ? "success" : "error") as
+						| "success"
+						| "error",
+					error: response.success
+						? undefined
+						: t("skillInstallFailed"),
+				})),
+			);
 		} catch (err) {
 			captureException(err);
-			const updatedResults = pendingResults.map((result) => ({
-				...result,
-				status: "error" as const,
-				error: err instanceof Error ? err.message : String(err),
-			}));
-			setInstallResults(updatedResults);
+			setInstallResults(errorResults(err));
 		}
-
-		setIsInstalling(false);
+		setPhase("done");
 	};
 
-	const handleInstall = () => runInstall(false, null);
-	const handleForceInstall = () => runInstall(true, pendingSessionId);
+	// Phase 1 — audit only. Clone + audit, show the verdict, then act per policy.
+	const handleInstall = async () => {
+		if (!selectedSkill || selectedAgents.size === 0) return;
+		if (installToProject && !selectedProjectId) return;
+
+		const skill = selectedSkill;
+		setPhase("auditing");
+		try {
+			const response = await api.skills.install(
+				buildRequest(skill, { audit_only: true }),
+			);
+			setAudit(response.audit ?? null);
+			setPendingSessionId(response.session_id ?? null);
+
+			const verdict = response.audit?.verdict;
+			if (!verdict || verdict === "benign") {
+				await runInstall(skill, response.session_id ?? null, false);
+			} else {
+				setPhase("review");
+			}
+		} catch (err) {
+			captureException(err);
+			setInstallResults(errorResults(err));
+			setPhase("done");
+		}
+	};
+
+	const handleConfirmInstall = () => {
+		if (!selectedSkill) return;
+		runInstall(
+			selectedSkill,
+			pendingSessionId,
+			audit?.verdict === "malicious",
+		);
+	};
 
 	const handleCloseInstallModal = () => {
 		setInstallModalOpen(false);
 		setSelectedSkill(null);
-		setSelectedAgents(new Set());
-		setInstallResults([]);
-		setInstallAll(false);
-		setAudit(null);
-		setAuditBlocked(false);
-		setPendingSessionId(null);
+		resetState();
 		resetInstallTarget();
 	};
 
@@ -165,7 +208,7 @@ export function useSkillInstall() {
 		selectedAgents,
 		setSelectedAgents,
 		installResults,
-		isInstalling,
+		phase,
 		skillAgents,
 		installAll,
 		setInstallAll,
@@ -176,10 +219,9 @@ export function useSkillInstall() {
 		setSelectedProjectId,
 		projects,
 		audit,
-		auditBlocked,
 		handleInstallClick,
 		handleInstall,
-		handleForceInstall,
+		handleConfirmInstall,
 		handleCloseInstallModal,
 	};
 }

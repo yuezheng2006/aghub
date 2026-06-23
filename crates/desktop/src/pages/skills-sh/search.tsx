@@ -56,7 +56,7 @@ export default function SkillsSearchPage() {
 		selectedAgents,
 		setSelectedAgents,
 		installResults,
-		isInstalling,
+		phase,
 		skillAgents,
 		installAll,
 		setInstallAll,
@@ -67,10 +67,9 @@ export default function SkillsSearchPage() {
 		setSelectedProjectId,
 		projects,
 		audit,
-		auditBlocked,
 		handleInstallClick,
 		handleInstall,
-		handleForceInstall,
+		handleConfirmInstall,
 		handleCloseInstallModal,
 	} = useSkillInstall();
 
@@ -242,7 +241,7 @@ export default function SkillsSearchPage() {
 				selectedAgents={selectedAgents}
 				onSelectedAgentsChange={setSelectedAgents}
 				installResults={installResults}
-				isInstalling={isInstalling}
+				phase={phase}
 				skillAgents={skillAgents}
 				installAll={installAll}
 				onInstallAllChange={setInstallAll}
@@ -253,10 +252,9 @@ export default function SkillsSearchPage() {
 				onSelectedProjectIdChange={setSelectedProjectId}
 				projects={projects}
 				audit={audit}
-				auditBlocked={auditBlocked}
 				onClose={handleCloseInstallModal}
 				onInstall={handleInstall}
-				onForceInstall={handleForceInstall}
+				onConfirmInstall={handleConfirmInstall}
 			/>
 		</div>
 	);

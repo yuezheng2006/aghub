@@ -559,6 +559,7 @@ export default {
 	installAnyway: "仍要安装",
 	auditBlockedHint: "该技能未通过安全审计。请查看下列发现,确认后仍要安装。",
 	auditBlockedMalicious: "已拦截：安全审计判定此技能为恶意",
+	auditReviewHint: "请查看下方安全审计结果,确认后继续安装。",
 	auditing: "审计中",
 	auditFailed:
 		"安全审计未能完成。在审计通过前无法导入,或勾选下方确认后仍要导入。",

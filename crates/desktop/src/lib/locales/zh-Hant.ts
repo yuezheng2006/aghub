@@ -558,6 +558,7 @@ export default {
 	installAnyway: "仍要安裝",
 	auditBlockedHint: "此技能未通過安全審計。請查看下列發現,確認後仍要安裝。",
 	auditBlockedMalicious: "已攔截：安全審計判定此技能為惡意",
+	auditReviewHint: "請查看下方安全審計結果,確認後繼續安裝。",
 	auditing: "審計中",
 	auditFailed:
 		"安全審計未能完成。在審計通過前無法匯入,或勾選下方確認後仍要匯入。",
