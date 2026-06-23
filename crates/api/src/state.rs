@@ -26,3 +26,10 @@ pub struct GitCloneSessions {
 pub struct InferenceProviderState {
 	pub app_data_dir: PathBuf,
 }
+
+pub struct PromptState {
+	pub app_data_dir: PathBuf,
+	/// Serializes prompt mutations so concurrent read-modify-write of
+	/// `prompts.json` cannot lose updates.
+	pub write_lock: Mutex<()>,
+}
