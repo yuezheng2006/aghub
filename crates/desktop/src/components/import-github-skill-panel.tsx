@@ -121,7 +121,7 @@ export function ImportGithubSkillPanel({
 	>([]);
 	const [scanError, setScanError] = useState<string | null>(null);
 	const [installError, setInstallError] = useState<string | null>(null);
-	const [blockedAudit, setBlockedAudit] = useState<AuditReportDto | null>(
+	const [auditReport, setAuditReport] = useState<AuditReportDto | null>(
 		null,
 	);
 	const [previewSkill, setPreviewSkill] = useState<GitScanSkillEntry | null>(
@@ -160,7 +160,7 @@ export function ImportGithubSkillPanel({
 			}),
 		onSuccess: (data) => {
 			setScanError(null);
-			setBlockedAudit(null);
+			setAuditReport(null);
 			setScannedSkills(data.skills);
 			setSessionId(data.session_id);
 			setBranches(data.branches);
@@ -240,10 +240,11 @@ export function ImportGithubSkillPanel({
 					force_unsafe: false,
 					audit_only: true,
 				});
+				// Keep the verdict card visible through install/done, whatever it is.
+				setAuditReport(audit.audit ?? null);
 				if (audit.audit_blocked) {
 					// Stay in the install card and ask to confirm (force) there,
 					// instead of bouncing back to the skill picker.
-					setBlockedAudit(audit.audit ?? null);
 					setCard2Open(false);
 					setCard3Open(true);
 					setPhase("review");
@@ -260,13 +261,12 @@ export function ImportGithubSkillPanel({
 				audit_only: false,
 			});
 			if (result.audit_blocked) {
-				setBlockedAudit(result.audit ?? null);
+				setAuditReport(result.audit ?? null);
 				setCard2Open(false);
 				setCard3Open(true);
 				setPhase("review");
 				return;
 			}
-			setBlockedAudit(null);
 			setInstallResults(result.results);
 			setCard2Open(false);
 			setCard3Open(true);
@@ -1003,7 +1003,10 @@ export function ImportGithubSkillPanel({
 						)}
 					>
 						<div className="overflow-hidden px-0.5">
-							<Card.Content className="pt-0">
+							<Card.Content className="space-y-4 pt-0">
+								{auditReport && (
+									<SkillAudit report={auditReport} />
+								)}
 								{phase === "auditing" || phase === "installing" ? (
 									<div className="flex flex-col items-center gap-3 py-6">
 										<Spinner size="lg" />
@@ -1023,9 +1026,6 @@ export function ImportGithubSkillPanel({
 												</Alert.Description>
 											</Alert.Content>
 										</Alert>
-										{blockedAudit && (
-											<SkillAudit report={blockedAudit} />
-										)}
 										<div className="flex justify-end gap-2 pt-2">
 											<Button
 												variant="secondary"
