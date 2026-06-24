@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Modal } from "@heroui/react";
+import { Alert, Button, Card, Checkbox, Modal } from "@heroui/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,13 +30,17 @@ interface InstallVariables {
 	selectedAgents: Set<string>;
 	installToProject: boolean;
 	selectedProject: { id: string; path: string } | null;
-	/** Set on the "install anyway" retry after a Malicious verdict blocked it. */
+	/** Set on the "install anyway" retry after a non-benign verdict paused review. */
 	force: boolean;
 	sessionId: string | null;
 }
 
 type InstallOutcome =
-	| { kind: "results"; results: InstallResult[] }
+	| {
+			kind: "results";
+			results: InstallResult[];
+			audit: AuditReportDto | null;
+	  }
 	| {
 			kind: "blocked";
 			audit: AuditReportDto | null;
@@ -147,18 +151,45 @@ export function DeepLinkImportModal({
 			);
 
 			if (variables.intent.kind === "skill-market-install") {
-				const response = await api.skills.install({
+				const base = {
 					source: variables.intent.source,
 					agents: Array.from(variables.selectedAgents),
 					skills: [variables.intent.name],
 					scope: variables.installToProject ? "project" : "global",
 					project_path: variables.selectedProject?.path ?? null,
 					install_all: false,
+				};
+
+				// Phase 1 — audit only (skipped once the user confirms via "install
+				// anyway"). Any non-benign verdict pauses for review before any write.
+				let sessionId = variables.sessionId;
+				if (!variables.force) {
+					const auditResponse = await api.skills.install({
+						...base,
+						force_unsafe: false,
+						session_id: sessionId,
+						audit_only: true,
+					});
+					sessionId = auditResponse.session_id ?? null;
+					const verdict = auditResponse.audit?.verdict;
+					if (verdict && verdict !== "benign") {
+						return {
+							kind: "blocked",
+							audit: auditResponse.audit ?? null,
+							sessionId,
+						};
+					}
+				}
+
+				// Phase 2 — real install (benign auto, or confirmed override),
+				// reusing the clone the audit already made.
+				const response = await api.skills.install({
+					...base,
 					force_unsafe: variables.force,
-					session_id: variables.sessionId,
+					session_id: sessionId,
+					audit_only: false,
 				});
 
-				// Malicious verdict — show the audit and let the user force.
 				if (response.audit_blocked) {
 					return {
 						kind: "blocked",
@@ -169,6 +200,7 @@ export function DeepLinkImportModal({
 
 				return {
 					kind: "results",
+					audit: response.audit ?? null,
 					results: pendingResults.map((result) => ({
 						...result,
 						status: (response.success ? "success" : "error") as
@@ -197,6 +229,7 @@ export function DeepLinkImportModal({
 
 			return {
 				kind: "results",
+				audit: null,
 				results: pendingResults.map((result) => ({
 					...result,
 					status: "success" as const,
@@ -276,6 +309,7 @@ export function DeepLinkImportModal({
 
 	const outcome = installMutation.data ?? null;
 	const blocked = outcome?.kind === "blocked" ? outcome : null;
+	const resultAudit = outcome?.kind === "results" ? outcome.audit : null;
 	const isInstalling = installMutation.isPending;
 	const results: InstallResult[] =
 		outcome?.kind === "results"
@@ -452,21 +486,18 @@ export function DeepLinkImportModal({
 								</Card>
 								{requiresExecutableConsent &&
 									results.length === 0 && (
-										<label className="flex gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
-											<input
-												type="checkbox"
-												checked={hasExecutableConsent}
-												onChange={(event) =>
-													setHasExecutableConsent(
-														event.currentTarget
-															.checked,
-													)
-												}
-											/>
-											<span>
+										<Checkbox
+											variant="secondary"
+											isSelected={hasExecutableConsent}
+											onChange={setHasExecutableConsent}
+										>
+											<Checkbox.Control>
+												<Checkbox.Indicator />
+											</Checkbox.Control>
+											<Checkbox.Content className="text-sm">
 												{t("confirmExecutableMcp")}
-											</span>
-										</label>
+											</Checkbox.Content>
+										</Checkbox>
 									)}
 							</div>
 						)}
@@ -520,6 +551,9 @@ export function DeepLinkImportModal({
 
 						{results.length > 0 && (
 							<div className="space-y-3">
+								{resultAudit && (
+									<SkillAudit report={resultAudit} />
+								)}
 								{results.map((result) => (
 									<ResultStatusItem
 										key={result.agentId}

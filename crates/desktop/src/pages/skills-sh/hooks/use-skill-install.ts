@@ -133,6 +133,13 @@ export function useSkillInstall() {
 				}),
 			);
 			setAudit(response.audit ?? null);
+			// If the re-audit blocks (only possible on the benign auto-path),
+			// fall back to review so the user can still force, like the other
+			// install surfaces — never a dead-end "install failed".
+			if (response.audit_blocked) {
+				setPhase("review");
+				return;
+			}
 			if (response.success) {
 				capture("skill installed", {
 					skill_source: skill.source,
@@ -186,13 +193,10 @@ export function useSkillInstall() {
 		}
 	};
 
+	// Any non-benign verdict reaching review is an override, so force install.
 	const handleConfirmInstall = () => {
 		if (!selectedSkill) return;
-		runInstall(
-			selectedSkill,
-			pendingSessionId,
-			audit?.verdict === "malicious",
-		);
+		runInstall(selectedSkill, pendingSessionId, true);
 	};
 
 	const handleCloseInstallModal = () => {

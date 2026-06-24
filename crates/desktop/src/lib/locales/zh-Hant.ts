@@ -557,8 +557,6 @@ export default {
 	importError: "技能匯入失敗：{{error}}",
 	installAnyway: "仍要安裝",
 	auditBlockedHint: "此技能未通過安全審計。請查看下列發現,確認後仍要安裝。",
-	auditBlockedMalicious: "已攔截：安全審計判定此技能為惡意",
-	auditReviewHint: "請查看下方安全審計結果,確認後繼續安裝。",
 	auditing: "審計中",
 	auditFailed:
 		"安全審計未能完成。在審計通過前無法匯入,或勾選下方確認後仍要匯入。",
@@ -720,6 +718,7 @@ export default {
 	validationCommandRequired: "請輸入指令。",
 	validationUrlRequired: "請輸入 URL。",
 	validationUrlInvalid: "請輸入有效的 URL。",
+	validationUrlHttpsOnly: "僅支援 HTTPS 連結。",
 	validationUrlProtocol: "URL 必須以 http:// 或 https:// 開頭。",
 	validationTimeoutPositiveInteger: "逾時時間必須是正整數。",
 	validationAgentsRequired: "請至少選擇一個代理。",

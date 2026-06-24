@@ -284,9 +284,9 @@ export function ImportGithubSkillPanel({
 		}
 	};
 
-	// Confirm from the review step: Malicious needs force, Suspicious does not.
+	// Confirm from the review step: any non-benign verdict is an override, so force.
 	const handleConfirmInstall = (agents: string[]) => {
-		runInstall(agents, auditReport?.verdict === "malicious");
+		runInstall(agents, true);
 	};
 
 	const handleImportAnother = () => {
@@ -358,7 +358,6 @@ export function ImportGithubSkillPanel({
 
 	const successCount = installResults.filter((r) => r.success).length;
 	const failCount = installResults.filter((r) => !r.success).length;
-	const isMalicious = auditReport?.verdict === "malicious";
 
 	// Derived disabled / active states
 	const card1Active = phase === "scanning";
@@ -462,9 +461,13 @@ export function ImportGithubSkillPanel({
 																u.protocol !==
 																"https:"
 															)
-																return "Only HTTPS URLs are supported";
+																return t(
+																	"validationUrlHttpsOnly",
+																);
 														} catch {
-															return "Please enter a valid URL";
+															return t(
+																"validationUrlInvalid",
+															);
 														}
 														return true;
 													},
@@ -660,17 +663,17 @@ export function ImportGithubSkillPanel({
 						!card2Open && "!pb-0",
 					)}
 				>
-					<button
-						type="button"
-						className={cn(
-							"flex w-full items-center justify-between text-left",
-							!card2Reached && "cursor-not-allowed",
-						)}
-						onClick={handleCard2Toggle}
-						aria-expanded={card2Open}
-						disabled={!card2Reached}
-					>
-						<div className="min-w-0">
+					<div className="flex w-full items-center justify-between gap-3">
+						<button
+							type="button"
+							className={cn(
+								"flex min-w-0 flex-1 flex-col text-left",
+								!card2Reached && "cursor-not-allowed",
+							)}
+							onClick={handleCard2Toggle}
+							aria-expanded={card2Open}
+							disabled={!card2Reached}
+						>
 							<h2 className="text-base font-semibold text-foreground">
 								{t("selectSkillsToInstall")}
 							</h2>
@@ -679,13 +682,10 @@ export function ImportGithubSkillPanel({
 									{selectedPaths.size} {t("skillsSelected")}
 								</p>
 							)}
-						</div>
-						<div className="ml-3 flex shrink-0 items-center gap-3">
+						</button>
+						<div className="flex shrink-0 items-center gap-3">
 							{card2Active && (
-								<div
-									className="flex gap-1"
-									onClick={(e) => e.stopPropagation()}
-								>
+								<div className="flex gap-1">
 									<Button
 										variant="ghost"
 										size="sm"
@@ -704,16 +704,26 @@ export function ImportGithubSkillPanel({
 									</Button>
 								</div>
 							)}
-							<span className="text-muted">
+							<button
+								type="button"
+								className={cn(
+									"text-muted",
+									!card2Reached && "cursor-not-allowed",
+								)}
+								onClick={handleCard2Toggle}
+								disabled={!card2Reached}
+								aria-hidden
+								tabIndex={-1}
+							>
 								<ChevronDownIcon
 									className={cn(
 										"size-4 transition-transform duration-300",
 										card2Open ? "rotate-0" : "-rotate-90",
 									)}
 								/>
-							</span>
+							</button>
 						</div>
-					</button>
+					</div>
 
 					<div
 						className={cn(
@@ -1016,19 +1026,8 @@ export function ImportGithubSkillPanel({
 									</div>
 								) : phase === "review" ? (
 									<div className="space-y-3">
-										<p
-											className={cn(
-												"text-sm",
-												isMalicious
-													? "text-danger"
-													: "text-muted",
-											)}
-										>
-											{t(
-												isMalicious
-													? "auditBlockedHint"
-													: "auditReviewHint",
-											)}
+										<p className="text-sm text-danger">
+											{t("auditBlockedHint")}
 										</p>
 										<div className="flex justify-end gap-2 pt-2">
 											<Button
@@ -1042,11 +1041,7 @@ export function ImportGithubSkillPanel({
 												{t("back")}
 											</Button>
 											<Button
-												variant={
-													isMalicious
-														? "danger"
-														: "primary"
-												}
+												variant="danger"
 												onPress={() => {
 													handleSubmit((values) => {
 														handleConfirmInstall(
@@ -1055,9 +1050,7 @@ export function ImportGithubSkillPanel({
 													})();
 												}}
 											>
-												{isMalicious
-													? t("installAnyway")
-													: t("install")}
+												{t("installAnyway")}
 											</Button>
 										</div>
 									</div>

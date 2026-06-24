@@ -558,8 +558,6 @@ export default {
 	importError: "技能导入失败: {{error}}",
 	installAnyway: "仍要安装",
 	auditBlockedHint: "该技能未通过安全审计。请查看下列发现,确认后仍要安装。",
-	auditBlockedMalicious: "已拦截：安全审计判定此技能为恶意",
-	auditReviewHint: "请查看下方安全审计结果,确认后继续安装。",
 	auditing: "审计中",
 	auditFailed:
 		"安全审计未能完成。在审计通过前无法导入,或勾选下方确认后仍要导入。",
@@ -721,6 +719,7 @@ export default {
 	validationCommandRequired: "请输入命令。",
 	validationUrlRequired: "请输入 URL。",
 	validationUrlInvalid: "请输入有效的 URL。",
+	validationUrlHttpsOnly: "仅支持 HTTPS 链接。",
 	validationUrlProtocol: "URL 必须以 http:// 或 https:// 开头。",
 	validationTimeoutPositiveInteger: "超时时间必须是正整数。",
 	validationAgentsRequired: "请至少选择一个代理。",

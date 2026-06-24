@@ -8,7 +8,6 @@ import { SkillInfoCard } from "../../../components/skill-info-card";
 import type { AuditReportDto, MarketSkill } from "../../../generated/dto";
 import type { InstallResult } from "../../../lib/install-utils";
 import type { Project } from "../../../lib/store";
-import { cn } from "../../../lib/utils";
 import type { InstallPhase } from "../hooks/use-skill-install";
 
 interface InstallModalProps {
@@ -57,8 +56,6 @@ export function InstallModal({
 	onConfirmInstall,
 }: InstallModalProps) {
 	const { t } = useTranslation();
-
-	const isMalicious = audit?.verdict === "malicious";
 
 	return (
 		<Modal.Backdrop isOpen={isOpen} onOpenChange={onClose}>
@@ -141,19 +138,8 @@ export function InstallModal({
 
 						{phase === "review" && audit && (
 							<div className="space-y-3">
-								<p
-									className={cn(
-										"text-sm",
-										isMalicious
-											? "text-danger"
-											: "text-muted",
-									)}
-								>
-									{t(
-										isMalicious
-											? "auditBlockedHint"
-											: "auditReviewHint",
-									)}
+								<p className="text-sm text-danger">
+									{t("auditBlockedHint")}
 								</p>
 								<SkillAudit report={audit} />
 							</div>
@@ -212,12 +198,10 @@ export function InstallModal({
 									{t("cancel")}
 								</Button>
 								<Button
-									variant={isMalicious ? "danger" : "primary"}
+									variant="danger"
 									onPress={onConfirmInstall}
 								>
-									{isMalicious
-										? t("installAnyway")
-										: t("install")}
+									{t("installAnyway")}
 								</Button>
 							</>
 						)}

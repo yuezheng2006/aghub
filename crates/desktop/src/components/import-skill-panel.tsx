@@ -94,14 +94,16 @@ export function ImportSkillPanel({
 		...skillAuditQueryOptions({ api, path: auditPath }),
 	});
 
-	// Fail closed: a still-running audit blocks submission so a malicious skill
-	// can't slip through the pending window. A Malicious verdict (or a failed
-	// audit) turns the Import button into "install anyway" (force) instead of
-	// blocking outright; the backend re-audits and honours force_unsafe.
+	// Fail closed: a still-running audit blocks submission so a problematic skill
+	// can't slip through the pending window. Any non-benign verdict (or a failed
+	// audit) is treated as one level — the Import button becomes "install anyway"
+	// (force) so the user must deliberately override; the backend re-audits and
+	// honours force_unsafe.
 	const auditPending =
 		Boolean(auditPath) && skillAudit === undefined && auditError == null;
 	const auditFailed = Boolean(auditPath) && auditError != null;
-	const canForceUnsafe = skillAudit?.verdict === "malicious" || auditFailed;
+	const canForceUnsafe =
+		(skillAudit != null && skillAudit.verdict !== "benign") || auditFailed;
 
 	const handleImportClick = async (values: ImportSkillFormValues) => {
 		if (auditPending) {
@@ -269,6 +271,12 @@ export function ImportSkillPanel({
 									{t("auditing")}
 								</Card.Content>
 							</Card>
+						)}
+
+						{skillAudit && skillAudit.verdict !== "benign" && (
+							<p className="text-sm text-danger">
+								{t("auditBlockedHint")}
+							</p>
 						)}
 
 						{skillAudit && (
