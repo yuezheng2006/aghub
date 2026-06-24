@@ -121,9 +121,7 @@ export function ImportGithubSkillPanel({
 	>([]);
 	const [scanError, setScanError] = useState<string | null>(null);
 	const [installError, setInstallError] = useState<string | null>(null);
-	const [auditReport, setAuditReport] = useState<AuditReportDto | null>(
-		null,
-	);
+	const [auditReport, setAuditReport] = useState<AuditReportDto | null>(null);
 	const [previewSkill, setPreviewSkill] = useState<GitScanSkillEntry | null>(
 		null,
 	);
@@ -216,60 +214,32 @@ export function ImportGithubSkillPanel({
 		scanMutation.mutate(values);
 	};
 
-	// Two phases so the audit is a visible step before installing: audit_only
-	// first ("auditing") → if Malicious, block + offer force; otherwise install
-	// ("installing"), reusing the scan's clone. The force retry skips the audit.
-	const handleInstall = async (agents: string[], force = false) => {
-		if (!sessionId) return;
-		setInstallError(null);
-		const base = {
-			session_id: sessionId,
-			skill_paths: Array.from(selectedPaths),
-			agents,
-			scope: projectPath ? "project" : "global",
-			project_root: projectPath ?? null,
-		};
+	const buildInstallBase = (agents: string[]) => ({
+		session_id: sessionId,
+		skill_paths: Array.from(selectedPaths),
+		agents,
+		scope: projectPath ? "project" : "global",
+		project_root: projectPath ?? null,
+	});
 
+	// Phase 2 — actually install, reusing the clone the scan already made.
+	// Benign reaches here automatically; Suspicious/Malicious only on confirm.
+	const runInstall = async (agents: string[], force: boolean) => {
+		setCard2Open(false);
+		setCard3Open(true);
+		setPhase("installing");
 		try {
-			if (!force) {
-				setCard2Open(false);
-				setCard3Open(true);
-				setPhase("auditing");
-				const audit = await installMutation.mutateAsync({
-					...base,
-					force_unsafe: false,
-					audit_only: true,
-				});
-				// Keep the verdict card visible through install/done, whatever it is.
-				setAuditReport(audit.audit ?? null);
-				if (audit.audit_blocked) {
-					// Stay in the install card and ask to confirm (force) there,
-					// instead of bouncing back to the skill picker.
-					setCard2Open(false);
-					setCard3Open(true);
-					setPhase("review");
-					return;
-				}
-			}
-
-			setCard2Open(false);
-			setCard3Open(true);
-			setPhase("installing");
 			const result = await installMutation.mutateAsync({
-				...base,
+				...buildInstallBase(agents),
 				force_unsafe: force,
 				audit_only: false,
 			});
 			if (result.audit_blocked) {
 				setAuditReport(result.audit ?? null);
-				setCard2Open(false);
-				setCard3Open(true);
 				setPhase("review");
 				return;
 			}
 			setInstallResults(result.results);
-			setCard2Open(false);
-			setCard3Open(true);
 			setPhase("done");
 		} catch (error) {
 			setInstallError(
@@ -279,6 +249,44 @@ export function ImportGithubSkillPanel({
 			setCard3Open(false);
 			setPhase("selecting");
 		}
+	};
+
+	// Phase 1 — audit only, a visible step before anything is written. Any
+	// non-benign verdict pauses at "review" (Suspicious to confirm, Malicious to
+	// force), matching the skills.sh flow; Benign installs straight away.
+	const handleInstall = async (agents: string[]) => {
+		if (!sessionId) return;
+		setInstallError(null);
+		setCard2Open(false);
+		setCard3Open(true);
+		setPhase("auditing");
+		try {
+			const audit = await installMutation.mutateAsync({
+				...buildInstallBase(agents),
+				force_unsafe: false,
+				audit_only: true,
+			});
+			// Keep the verdict card visible through review/install/done.
+			setAuditReport(audit.audit ?? null);
+			const verdict = audit.audit?.verdict;
+			if (verdict && verdict !== "benign") {
+				setPhase("review");
+				return;
+			}
+			await runInstall(agents, false);
+		} catch (error) {
+			setInstallError(
+				error instanceof Error ? error.message : String(error),
+			);
+			setCard2Open(true);
+			setCard3Open(false);
+			setPhase("selecting");
+		}
+	};
+
+	// Confirm from the review step: Malicious needs force, Suspicious does not.
+	const handleConfirmInstall = (agents: string[]) => {
+		runInstall(agents, auditReport?.verdict === "malicious");
 	};
 
 	const handleImportAnother = () => {
@@ -350,6 +358,7 @@ export function ImportGithubSkillPanel({
 
 	const successCount = installResults.filter((r) => r.success).length;
 	const failCount = installResults.filter((r) => !r.success).length;
+	const isMalicious = auditReport?.verdict === "malicious";
 
 	// Derived disabled / active states
 	const card1Active = phase === "scanning";
@@ -782,28 +791,20 @@ export function ImportGithubSkillPanel({
 												key={skill.path}
 												className="space-y-1.5"
 											>
-												<button
-													type="button"
-													onClick={() => {
-														if (
-															phase ===
-																"selecting" &&
-															!isBranchSwitching
-														)
-															togglePath(
-																skill.path,
-															);
-													}}
-													disabled={
-														phase !== "selecting" ||
-														isBranchSwitching
-													}
-													className="flex w-full items-start gap-3 rounded-lg border border-border p-3 text-left transition-colors hover:bg-surface-secondary disabled:cursor-not-allowed disabled:opacity-60 data-[selected=true]:border-accent/30 data-[selected=true]:bg-accent/5"
+												<div
+													className={cn(
+														"flex items-start gap-3 rounded-lg border border-border p-3 transition-colors hover:bg-surface-secondary data-[selected=true]:border-accent/30 data-[selected=true]:bg-accent/5",
+														(phase !==
+															"selecting" ||
+															isBranchSwitching) &&
+															"opacity-60",
+													)}
 													data-selected={selectedPaths.has(
 														skill.path,
 													)}
 												>
 													<Checkbox
+														className="min-w-0 flex-1 items-start gap-3"
 														isSelected={selectedPaths.has(
 															skill.path,
 														)}
@@ -822,65 +823,59 @@ export function ImportGithubSkillPanel({
 														<Checkbox.Control>
 															<Checkbox.Indicator />
 														</Checkbox.Control>
+														<Checkbox.Content className="min-w-0 flex-1">
+															<div className="flex flex-wrap items-center gap-2">
+																<BookOpenIcon className="size-4 shrink-0 text-muted" />
+																<span className="font-medium text-foreground">
+																	{skill.name}
+																</span>
+																{skill.version && (
+																	<Chip
+																		size="sm"
+																		variant="secondary"
+																	>
+																		v
+																		{
+																			skill.version
+																		}
+																	</Chip>
+																)}
+																{skill.author && (
+																	<Chip
+																		size="sm"
+																		variant="secondary"
+																	>
+																		{
+																			skill.author
+																		}
+																	</Chip>
+																)}
+															</div>
+															{skill.description && (
+																<p className="mt-1 text-sm text-muted">
+																	{
+																		skill.description
+																	}
+																</p>
+															)}
+														</Checkbox.Content>
 													</Checkbox>
-													<div className="min-w-0 flex-1">
-														<div className="flex flex-wrap items-center gap-2">
-															<BookOpenIcon className="size-4 shrink-0 text-muted" />
-															<span className="font-medium text-foreground">
-																{skill.name}
-															</span>
-															{skill.version && (
-																<Chip
-																	size="sm"
-																	variant="secondary"
-																>
-																	v
-																	{
-																		skill.version
-																	}
-																</Chip>
-															)}
-															{skill.author && (
-																<Chip
-																	size="sm"
-																	variant="secondary"
-																>
-																	{
-																		skill.author
-																	}
-																</Chip>
-															)}
-														</div>
-														{skill.description && (
-															<p className="mt-1 text-sm text-muted">
-																{
-																	skill.description
-																}
-															</p>
+													<Button
+														variant="ghost"
+														size="sm"
+														isIconOnly
+														aria-label={t(
+															"description",
 														)}
-													</div>
-													<div
-														onClick={(e) =>
-															e.stopPropagation()
+														onPress={() =>
+															setPreviewSkill(
+																skill,
+															)
 														}
 													>
-														<Button
-															variant="ghost"
-															size="sm"
-															isIconOnly
-															aria-label={t(
-																"description",
-															)}
-															onPress={() =>
-																setPreviewSkill(
-																	skill,
-																)
-															}
-														>
-															<EyeIcon className="size-4" />
-														</Button>
-													</div>
-												</button>
+														<EyeIcon className="size-4" />
+													</Button>
+												</div>
 												{skill.audit && (
 													<SkillAudit
 														report={skill.audit}
@@ -973,9 +968,11 @@ export function ImportGithubSkillPanel({
 							<h2 className="text-base font-semibold text-foreground">
 								{phase === "done"
 									? t("installComplete")
-									: phase === "auditing"
-										? t("auditing")
-										: t("installingSkills")}
+									: phase === "installing"
+										? t("installingSkills")
+										: phase === "auditing"
+											? t("auditing")
+											: t("installSkill")}
 							</h2>
 							{!card3Open && phase === "done" && (
 								<p className="mt-0.5 text-xs text-muted">
@@ -1007,7 +1004,8 @@ export function ImportGithubSkillPanel({
 								{auditReport && (
 									<SkillAudit report={auditReport} />
 								)}
-								{phase === "auditing" || phase === "installing" ? (
+								{phase === "auditing" ||
+								phase === "installing" ? (
 									<div className="flex flex-col items-center gap-3 py-6">
 										<Spinner size="lg" />
 										<p className="text-sm text-muted">
@@ -1018,14 +1016,20 @@ export function ImportGithubSkillPanel({
 									</div>
 								) : phase === "review" ? (
 									<div className="space-y-3">
-										<Alert status="danger">
-											<Alert.Indicator />
-											<Alert.Content>
-												<Alert.Description>
-													{t("auditBlockedHint")}
-												</Alert.Description>
-											</Alert.Content>
-										</Alert>
+										<p
+											className={cn(
+												"text-sm",
+												isMalicious
+													? "text-danger"
+													: "text-muted",
+											)}
+										>
+											{t(
+												isMalicious
+													? "auditBlockedHint"
+													: "auditReviewHint",
+											)}
+										</p>
 										<div className="flex justify-end gap-2 pt-2">
 											<Button
 												variant="secondary"
@@ -1038,17 +1042,22 @@ export function ImportGithubSkillPanel({
 												{t("back")}
 											</Button>
 											<Button
-												variant="danger"
+												variant={
+													isMalicious
+														? "danger"
+														: "primary"
+												}
 												onPress={() => {
 													handleSubmit((values) => {
-														handleInstall(
+														handleConfirmInstall(
 															values.selectedAgents,
-															true,
 														);
 													})();
 												}}
 											>
-												{t("installAnyway")}
+												{isMalicious
+													? t("installAnyway")
+													: t("install")}
 											</Button>
 										</div>
 									</div>
