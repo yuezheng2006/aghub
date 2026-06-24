@@ -56,14 +56,27 @@ mod from_path {
 			})
 		}
 
-		/// Build an input from any skill path: a directory, a single `.md`, or a
-		/// packaged `.skill`/`.zip`. Directories get full resource scanning;
-		/// single files and packages scan SKILL.md only (resource scanning for
-		/// packages is a follow-up).
+		/// Build an input from any skill path: a directory, a `SKILL.md` file, or
+		/// a packaged `.skill`/`.zip`. All forms scan the whole skill tree
+		/// (SKILL.md + scripts/references/assets), so the same skill yields the
+		/// same findings whether the caller passes its folder or its SKILL.md.
 		pub fn from_skill_path(path: &Path) -> std::io::Result<Self> {
 			if path.is_dir() {
 				return Self::from_skill_dir(path);
 			}
+
+			// A SKILL.md file identifies a skill directory — audit the whole
+			// folder, so a file path and its directory path agree (and a payload
+			// hidden in scripts/ is never skipped just because a file was passed).
+			if path
+				.file_name()
+				.is_some_and(|n| n.eq_ignore_ascii_case("skill.md"))
+			{
+				if let Some(dir) = path.parent() {
+					return Self::from_skill_dir(dir);
+				}
+			}
+
 			let ext = path
 				.extension()
 				.and_then(|e| e.to_str())
@@ -86,7 +99,7 @@ mod from_path {
 				});
 			}
 
-			// Single SKILL.md file: no bundled resources to scan.
+			// Any other single file: scan it alone.
 			let skill_md = std::fs::read_to_string(path)?;
 			Ok(AuditInput {
 				name: skill_name(&skill_md, path),
