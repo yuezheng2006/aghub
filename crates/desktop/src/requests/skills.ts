@@ -121,6 +121,10 @@ export function skillAuditQueryOptions({
 		queryFn: () => api.skills.audit({ path: path! }),
 		enabled: enabled && Boolean(path),
 		staleTime,
+		// Auditing is deterministic (read files + scan); a failure such as a stale
+		// source_path won't pass on retry, and the skill list audits every skill
+		// at once, so don't multiply dead requests.
+		retry: false,
 	});
 }
 
