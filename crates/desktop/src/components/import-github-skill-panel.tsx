@@ -64,7 +64,7 @@ type Phase =
 	| "done";
 
 // Which cards have been reached at least once for a given phase
-function cardReached(card: 1 | 2 | 3, phase: Phase): boolean {
+function cardReached(card: 1 | 2 | 3 | 4, phase: Phase): boolean {
 	const order: Phase[] = [
 		"scanning",
 		"selecting",
@@ -73,10 +73,11 @@ function cardReached(card: 1 | 2 | 3, phase: Phase): boolean {
 		"installing",
 		"done",
 	];
-	const thresholds: Record<1 | 2 | 3, Phase> = {
+	const thresholds: Record<1 | 2 | 3 | 4, Phase> = {
 		1: "scanning",
 		2: "selecting",
 		3: "auditing",
+		4: "installing",
 	};
 	return order.indexOf(phase) >= order.indexOf(thresholds[card]);
 }
@@ -107,6 +108,7 @@ export function ImportGithubSkillPanel({
 	const [card1Open, setCard1Open] = useState(true);
 	const [card2Open, setCard2Open] = useState(false);
 	const [card3Open, setCard3Open] = useState(false);
+	const [card4Open, setCard4Open] = useState(false);
 	const [isPrivateRepo, setIsPrivateRepo] = useState(false);
 	const [isAddTokenOpen, setIsAddTokenOpen] = useState(false);
 	const [scannedSkills, setScannedSkills] = useState<GitScanSkillEntry[]>([]);
@@ -224,9 +226,10 @@ export function ImportGithubSkillPanel({
 
 	// Phase 2 — actually install, reusing the clone the scan already made.
 	// Benign reaches here automatically; Suspicious/Malicious only on confirm.
+	// The audit card (card 3) stays visible; the install card (card 4) opens
+	// alongside it so both steps are shown at once.
 	const runInstall = async (agents: string[], force: boolean) => {
-		setCard2Open(false);
-		setCard3Open(true);
+		setCard4Open(true);
 		setPhase("installing");
 		try {
 			const result = await installMutation.mutateAsync({
@@ -236,6 +239,7 @@ export function ImportGithubSkillPanel({
 			});
 			if (result.audit_blocked) {
 				setAuditReport(result.audit ?? null);
+				setCard4Open(false);
 				setPhase("review");
 				return;
 			}
@@ -247,6 +251,7 @@ export function ImportGithubSkillPanel({
 			);
 			setCard2Open(true);
 			setCard3Open(false);
+			setCard4Open(false);
 			setPhase("selecting");
 		}
 	};
@@ -280,6 +285,7 @@ export function ImportGithubSkillPanel({
 			);
 			setCard2Open(true);
 			setCard3Open(false);
+			setCard4Open(false);
 			setPhase("selecting");
 		}
 	};
@@ -303,6 +309,7 @@ export function ImportGithubSkillPanel({
 		setCard1Open(true);
 		setCard2Open(false);
 		setCard3Open(false);
+		setCard4Open(false);
 		setPhase("scanning");
 		scanMutation.reset();
 		branchScanMutation.reset();
@@ -323,6 +330,7 @@ export function ImportGithubSkillPanel({
 			setInstallError(null);
 			setCard2Open(false);
 			setCard3Open(false);
+			setCard4Open(false);
 			setPhase("scanning");
 			scanMutation.reset();
 			branchScanMutation.reset();
@@ -341,6 +349,12 @@ export function ImportGithubSkillPanel({
 	const handleCard3Toggle = () => {
 		if (!cardReached(3, phase)) return;
 		setCard3Open((v) => !v);
+	};
+
+	// Card 4 toggle: only when it has been reached
+	const handleCard4Toggle = () => {
+		if (!cardReached(4, phase)) return;
+		setCard4Open((v) => !v);
 	};
 
 	const togglePath = (path: string) => {
@@ -362,15 +376,13 @@ export function ImportGithubSkillPanel({
 	// Derived disabled / active states
 	const card1Active = phase === "scanning";
 	const card2Active = phase === "selecting";
-	const card3Active =
-		phase === "auditing" ||
-		phase === "review" ||
-		phase === "installing" ||
-		phase === "done";
+	const card3Active = phase === "auditing" || phase === "review";
+	const card4Active = phase === "installing" || phase === "done";
 	const isBranchSwitching = branchScanMutation.isPending;
 
 	const card2Reached = cardReached(2, phase);
 	const card3Reached = cardReached(3, phase);
+	const card4Reached = cardReached(4, phase);
 
 	return (
 		<div className="h-full w-full overflow-y-auto p-4 sm:p-6">
@@ -957,7 +969,7 @@ export function ImportGithubSkillPanel({
 					</div>
 				</Card>
 
-				{/* ── Card 3: Install progress / results ── */}
+				{/* ── Card 3: Security audit ── */}
 				<Card
 					className={cn(
 						!card3Active && "opacity-60",
@@ -976,22 +988,8 @@ export function ImportGithubSkillPanel({
 					>
 						<div className="min-w-0">
 							<h2 className="text-base font-semibold text-foreground">
-								{phase === "done"
-									? t("installComplete")
-									: phase === "installing"
-										? t("installingSkills")
-										: phase === "auditing"
-											? t("auditing")
-											: t("installSkill")}
+								{t("securityAudit")}
 							</h2>
-							{!card3Open && phase === "done" && (
-								<p className="mt-0.5 text-xs text-muted">
-									{successCount}{" "}
-									{t("installed").toLowerCase()}
-									{failCount > 0 &&
-										`, ${failCount} ${t("skillsFailed")}`}
-								</p>
-							)}
 						</div>
 						<span className="ml-3 shrink-0 text-muted">
 							<ChevronDownIcon
@@ -1011,48 +1009,118 @@ export function ImportGithubSkillPanel({
 					>
 						<div className="overflow-hidden px-0.5">
 							<Card.Content className="space-y-4 pt-0">
-								{auditReport && (
-									<SkillAudit report={auditReport} />
-								)}
-								{phase === "auditing" ||
-								phase === "installing" ? (
+								{phase === "auditing" ? (
 									<div className="flex flex-col items-center gap-3 py-6">
 										<Spinner size="lg" />
 										<p className="text-sm text-muted">
-											{phase === "auditing"
-												? t("auditing")
-												: t("installingSkills")}
+											{t("auditing")}
 										</p>
 									</div>
-								) : phase === "review" ? (
-									<div className="space-y-3">
-										<p className="text-sm text-danger">
-											{t("auditBlockedHint")}
+								) : (
+									<>
+										{auditReport && (
+											<SkillAudit report={auditReport} />
+										)}
+										{phase === "review" && (
+											<div className="space-y-3">
+												<p className="text-sm text-danger">
+													{t("auditBlockedHint")}
+												</p>
+												<div className="flex justify-end gap-2 pt-2">
+													<Button
+														variant="secondary"
+														onPress={() => {
+															setCard2Open(true);
+															setCard3Open(false);
+															setPhase(
+																"selecting",
+															);
+														}}
+													>
+														{t("back")}
+													</Button>
+													<Button
+														variant="danger"
+														onPress={() => {
+															handleSubmit(
+																(values) => {
+																	handleConfirmInstall(
+																		values.selectedAgents,
+																	);
+																},
+															)();
+														}}
+													>
+														{t("installAnyway")}
+													</Button>
+												</div>
+											</div>
+										)}
+									</>
+								)}
+							</Card.Content>
+						</div>
+					</div>
+				</Card>
+
+				{/* ── Card 4: Install progress / results ── */}
+				<Card
+					className={cn(
+						!card4Active && "opacity-60",
+						!card4Open && "!pb-0",
+					)}
+				>
+					<button
+						type="button"
+						className={cn(
+							"flex w-full items-center justify-between text-left",
+							!card4Reached && "cursor-not-allowed",
+						)}
+						onClick={handleCard4Toggle}
+						aria-expanded={card4Open}
+						disabled={!card4Reached}
+					>
+						<div className="min-w-0">
+							<h2 className="text-base font-semibold text-foreground">
+								{phase === "done"
+									? t("installComplete")
+									: phase === "installing"
+										? t("installingSkills")
+										: t("installSkill")}
+							</h2>
+							{!card4Open && phase === "done" && (
+								<p className="mt-0.5 text-xs text-muted">
+									{successCount}{" "}
+									{t("installed").toLowerCase()}
+									{failCount > 0 &&
+										`, ${failCount} ${t("skillsFailed")}`}
+								</p>
+							)}
+						</div>
+						<span className="ml-3 shrink-0 text-muted">
+							<ChevronDownIcon
+								className={cn(
+									"size-4 transition-transform duration-300",
+									card4Open ? "rotate-0" : "-rotate-90",
+								)}
+							/>
+						</span>
+					</button>
+
+					<div
+						className={cn(
+							"grid transition-[grid-template-rows] duration-300 ease-out",
+							card4Open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+						)}
+					>
+						<div className="overflow-hidden px-0.5">
+							<Card.Content className="space-y-4 pt-0">
+								{phase === "installing" ? (
+									<div className="flex flex-col items-center gap-3 py-6">
+										<Spinner size="lg" />
+										<p className="text-sm text-muted">
+											{t("installingSkills")}
 										</p>
-										<div className="flex justify-end gap-2 pt-2">
-											<Button
-												variant="secondary"
-												onPress={() => {
-													setCard2Open(true);
-													setCard3Open(false);
-													setPhase("selecting");
-												}}
-											>
-												{t("back")}
-											</Button>
-											<Button
-												variant="danger"
-												onPress={() => {
-													handleSubmit((values) => {
-														handleConfirmInstall(
-															values.selectedAgents,
-														);
-													})();
-												}}
-											>
-												{t("installAnyway")}
-											</Button>
-										</div>
 									</div>
 								) : (
 									<>

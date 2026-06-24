@@ -127,43 +127,59 @@ export function InstallModal({
 							</div>
 						)}
 
-						{phase === "auditing" && (
-							<Card variant="secondary">
-								<Card.Content className="flex items-center justify-center gap-3 py-6 text-sm text-muted">
-									<Spinner size="sm" />
-									{t("auditing")}
+						{phase !== "picker" && (
+							<Card variant="secondary" className="mb-4">
+								<Card.Content className="space-y-3">
+									<p className="text-sm font-medium text-foreground">
+										{t("securityAudit")}
+									</p>
+									{phase === "auditing" ? (
+										<div className="flex items-center justify-center gap-3 py-6 text-sm text-muted">
+											<Spinner size="sm" />
+											{t("auditing")}
+										</div>
+									) : (
+										audit && (
+											<>
+												{phase === "review" && (
+													<p className="text-sm text-danger">
+														{t("auditBlockedHint")}
+													</p>
+												)}
+												<SkillAudit report={audit} />
+											</>
+										)
+									)}
 								</Card.Content>
 							</Card>
 						)}
 
-						{phase === "review" && audit && (
-							<div className="space-y-3">
-								<p className="text-sm text-danger">
-									{t("auditBlockedHint")}
-								</p>
-								<SkillAudit report={audit} />
-							</div>
-						)}
-
 						{(phase === "installing" || phase === "done") && (
-							<div className="space-y-3">
-								{audit && <SkillAudit report={audit} />}
-								{installResults.map((result) => (
-									<ResultStatusItem
-										key={result.agentId}
-										displayName={result.displayName}
-										status={result.status}
-										statusText={
-											result.status === "pending"
-												? t("installing")
-												: result.status === "success"
-													? t("installSuccess")
-													: ""
-										}
-										error={result.error}
-									/>
-								))}
-							</div>
+							<Card variant="secondary">
+								<Card.Content className="space-y-3">
+									<p className="text-sm font-medium text-foreground">
+										{phase === "done"
+											? t("installComplete")
+											: t("installingSkills")}
+									</p>
+									{installResults.map((result) => (
+										<ResultStatusItem
+											key={result.agentId}
+											displayName={result.displayName}
+											status={result.status}
+											statusText={
+												result.status === "pending"
+													? t("installing")
+													: result.status ===
+														  "success"
+														? t("installSuccess")
+														: ""
+											}
+											error={result.error}
+										/>
+									))}
+								</Card.Content>
+							</Card>
 						)}
 					</Modal.Body>
 

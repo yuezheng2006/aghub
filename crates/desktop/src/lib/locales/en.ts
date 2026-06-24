@@ -580,6 +580,7 @@ export default {
 	auditBlockedHint:
 		"This skill did not pass the security audit. Review the findings, then confirm to install anyway.",
 	auditing: "Auditing",
+	securityAudit: "Security audit",
 	auditFailed:
 		"Security audit could not be completed. Import is blocked until it passes — or confirm below to import anyway.",
 	auditVerdictBenign: "Benign",

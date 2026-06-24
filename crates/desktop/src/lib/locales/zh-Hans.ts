@@ -559,6 +559,7 @@ export default {
 	installAnyway: "仍要安装",
 	auditBlockedHint: "该技能未通过安全审计。请查看下列发现,确认后仍要安装。",
 	auditing: "审计中",
+	securityAudit: "安全审计",
 	auditFailed:
 		"安全审计未能完成。在审计通过前无法导入,或勾选下方确认后仍要导入。",
 	auditVerdictBenign: "良性",
