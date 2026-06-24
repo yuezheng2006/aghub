@@ -177,7 +177,7 @@ export function DeepLinkImportModal({
 
 	// Phase 2 — actually install, reusing the clone the audit already made.
 	// Benign reaches here automatically; non-benign only after "install anyway".
-	const runInstall = async (force: boolean) => {
+	const runInstall = async (force: boolean, sessionId: string | null) => {
 		if (!intent || intent.kind !== "skill-market-install") {
 			return;
 		}
@@ -200,14 +200,14 @@ export function DeepLinkImportModal({
 			const response = await api.skills.install({
 				...base,
 				force_unsafe: force,
-				session_id: pendingSessionId,
+				session_id: sessionId,
 				audit_only: false,
 			});
 			setAudit(response.audit ?? null);
 			// A re-audit block (only on the benign auto-path) drops back to
 			// review so the user can still force, never a dead-end.
 			if (response.audit_blocked) {
-				setPendingSessionId(response.session_id ?? pendingSessionId);
+				setPendingSessionId(response.session_id ?? sessionId);
 				setSkillPhase("review");
 				return;
 			}
@@ -235,7 +235,7 @@ export function DeepLinkImportModal({
 			}
 		} catch (err) {
 			setSkillError(err instanceof Error ? err.message : String(err));
-			setSkillPhase(pendingSessionId ? "review" : "idle");
+			setSkillPhase(sessionId ? "review" : "idle");
 		}
 	};
 
@@ -262,7 +262,7 @@ export function DeepLinkImportModal({
 			setPendingSessionId(response.session_id ?? null);
 			const verdict = response.audit?.verdict;
 			if (!verdict || verdict === "benign") {
-				await runInstall(false);
+				await runInstall(false, response.session_id ?? null);
 			} else {
 				setSkillPhase("review");
 			}
@@ -645,7 +645,9 @@ export function DeepLinkImportModal({
 									</Button>
 									<Button
 										variant="danger"
-										onPress={() => runInstall(true)}
+										onPress={() =>
+											runInstall(true, pendingSessionId)
+										}
 									>
 										{t("installAnyway")}
 									</Button>
@@ -672,7 +674,8 @@ export function DeepLinkImportModal({
 										onPress={handleInstall}
 										isDisabled={
 											selectedAgents.size === 0 ||
-											(installToProject && !selectedProject)
+											(installToProject &&
+												!selectedProject)
 										}
 									>
 										{t("install")}
