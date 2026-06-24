@@ -405,14 +405,19 @@ export function SkillDetail({ group, projectPath }: SkillDetailProps) {
 															locationGroup,
 														)
 													}
-													onEditFolder={() =>
+													editorAvailable={Boolean(
+														selectedEditor,
+													)}
+													onEditFolder={() => {
+														if (!selectedEditor)
+															return;
 														openInEditorMutation.mutate(
 															{
 																path: locationGroup.sourcePath,
-																editor: selectedEditor!,
+																editor: selectedEditor,
 															},
-														)
-													}
+														);
+													}}
 													onOpenFolder={() =>
 														openFolderMutation.mutate(
 															locationGroup.sourcePath,
