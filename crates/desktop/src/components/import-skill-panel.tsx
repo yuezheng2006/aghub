@@ -113,6 +113,7 @@ export function ImportSkillPanel({
 	const showInstallCard = importMutation.isPending || installed;
 
 	const handleImportClick = async (values: ImportSkillFormValues) => {
+		setError(null);
 		if (auditPending) {
 			return;
 		}

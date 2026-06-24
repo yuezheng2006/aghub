@@ -25,27 +25,20 @@ interface DeepLinkImportModalProps {
 	onComplete: () => void;
 }
 
-interface InstallVariables {
-	intent: DeepLinkImportIntent;
+interface McpInstallVariables {
+	intent: Extract<DeepLinkImportIntent, { kind: "mcp-config-install" }>;
 	selectedAgents: Set<string>;
 	installToProject: boolean;
 	selectedProject: { id: string; path: string } | null;
-	/** Set on the "install anyway" retry after a non-benign verdict paused review. */
-	force: boolean;
-	sessionId: string | null;
 }
 
-type InstallOutcome =
-	| {
-			kind: "results";
-			results: InstallResult[];
-			audit: AuditReportDto | null;
-	  }
-	| {
-			kind: "blocked";
-			audit: AuditReportDto | null;
-			sessionId: string | null;
-	  };
+/**
+ * The skill install runs in two visible phases so the audit precedes any write:
+ * `auditing` (clone + audit) → either install straight away (Benign) or `review`
+ * (non-benign asks to force) → `installing` → `done`. MCP installs stay on the
+ * plain mutation and skip the audit card entirely.
+ */
+type SkillPhase = "idle" | "auditing" | "review" | "installing" | "done";
 
 function transportLabel(transport: TransportDto): string {
 	if (transport.type === "streamable_http") {
@@ -110,6 +103,13 @@ export function DeepLinkImportModal({
 		() => new Set(),
 	);
 	const [hasExecutableConsent, setHasExecutableConsent] = useState(false);
+	const [skillPhase, setSkillPhase] = useState<SkillPhase>("idle");
+	const [audit, setAudit] = useState<AuditReportDto | null>(null);
+	const [pendingSessionId, setPendingSessionId] = useState<string | null>(
+		null,
+	);
+	const [skillResults, setSkillResults] = useState<InstallResult[]>([]);
+	const [skillError, setSkillError] = useState<string | null>(null);
 
 	const compatibleAgents = useMemo(() => {
 		if (!intent) {
@@ -138,81 +138,12 @@ export function DeepLinkImportModal({
 			: new Set();
 	}, [compatibleAgents]);
 
-	const installMutation = useMutation<
-		InstallOutcome,
+	const mcpInstallMutation = useMutation<
+		InstallResult[],
 		Error,
-		InstallVariables,
-		{ pendingResults: InstallResult[] }
+		McpInstallVariables
 	>({
-		mutationFn: async (variables: InstallVariables) => {
-			const pendingResults = buildPendingResults(
-				variables.selectedAgents,
-				compatibleAgents,
-			);
-
-			if (variables.intent.kind === "skill-market-install") {
-				const base = {
-					source: variables.intent.source,
-					agents: Array.from(variables.selectedAgents),
-					skills: [variables.intent.name],
-					scope: variables.installToProject ? "project" : "global",
-					project_path: variables.selectedProject?.path ?? null,
-					install_all: false,
-				};
-
-				// Phase 1 — audit only (skipped once the user confirms via "install
-				// anyway"). Any non-benign verdict pauses for review before any write.
-				let sessionId = variables.sessionId;
-				if (!variables.force) {
-					const auditResponse = await api.skills.install({
-						...base,
-						force_unsafe: false,
-						session_id: sessionId,
-						audit_only: true,
-					});
-					sessionId = auditResponse.session_id ?? null;
-					const verdict = auditResponse.audit?.verdict;
-					if (verdict && verdict !== "benign") {
-						return {
-							kind: "blocked",
-							audit: auditResponse.audit ?? null,
-							sessionId,
-						};
-					}
-				}
-
-				// Phase 2 — real install (benign auto, or confirmed override),
-				// reusing the clone the audit already made.
-				const response = await api.skills.install({
-					...base,
-					force_unsafe: variables.force,
-					session_id: sessionId,
-					audit_only: false,
-				});
-
-				if (response.audit_blocked) {
-					return {
-						kind: "blocked",
-						audit: response.audit ?? null,
-						sessionId: response.session_id ?? null,
-					};
-				}
-
-				return {
-					kind: "results",
-					audit: response.audit ?? null,
-					results: pendingResults.map((result) => ({
-						...result,
-						status: (response.success ? "success" : "error") as
-							| "success"
-							| "error",
-						error: response.success
-							? undefined
-							: t("skillInstallFailed"),
-					})),
-				};
-			}
-
+		mutationFn: async (variables: McpInstallVariables) => {
 			const scope = variables.installToProject ? "project" : "global";
 			const projectRoot = variables.selectedProject?.path;
 			const body = {
@@ -227,62 +158,148 @@ export function DeepLinkImportModal({
 				),
 			);
 
-			return {
-				kind: "results",
-				audit: null,
-				results: pendingResults.map((result) => ({
-					...result,
-					status: "success" as const,
-				})),
-			};
-		},
-		onMutate: (variables) => {
-			const pendingResults = buildPendingResults(
+			return buildPendingResults(
 				variables.selectedAgents,
 				compatibleAgents,
-			);
-			return { pendingResults };
+			).map((result) => ({ ...result, status: "success" as const }));
 		},
-		onSuccess: (data, variables) => {
-			// Blocked by audit — nothing installed, don't invalidate or report.
-			if (data.kind === "blocked") {
+		onSuccess: (_results, variables) => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.mcps.all() });
+			capture("deep link imported", {
+				import_kind: "mcp",
+				agents: Array.from(variables.selectedAgents),
+				scope: variables.installToProject ? "project" : "global",
+			});
+		},
+	});
+
+	const isSkillInstall = intent?.kind === "skill-market-install";
+
+	// Phase 2 — actually install, reusing the clone the audit already made.
+	// Benign reaches here automatically; non-benign only after "install anyway".
+	const runInstall = async (force: boolean) => {
+		if (!intent || intent.kind !== "skill-market-install") {
+			return;
+		}
+		const base = {
+			source: intent.source,
+			agents: Array.from(selectedAgents),
+			skills: [intent.name],
+			scope: installToProject ? "project" : "global",
+			project_path: selectedProject?.path ?? null,
+			install_all: false,
+		};
+		const pendingResults = buildPendingResults(
+			selectedAgents,
+			compatibleAgents,
+		);
+		setSkillResults(pendingResults);
+		setSkillError(null);
+		setSkillPhase("installing");
+		try {
+			const response = await api.skills.install({
+				...base,
+				force_unsafe: force,
+				session_id: pendingSessionId,
+				audit_only: false,
+			});
+			setAudit(response.audit ?? null);
+			// A re-audit block (only on the benign auto-path) drops back to
+			// review so the user can still force, never a dead-end.
+			if (response.audit_blocked) {
+				setPendingSessionId(response.session_id ?? pendingSessionId);
+				setSkillPhase("review");
 				return;
 			}
-			if (intent?.kind === "skill-market-install") {
+			setSkillResults(
+				pendingResults.map((result) => ({
+					...result,
+					status: (response.success ? "success" : "error") as
+						| "success"
+						| "error",
+					error: response.success
+						? undefined
+						: t("skillInstallFailed"),
+				})),
+			);
+			setSkillPhase("done");
+			if (response.success) {
 				queryClient.invalidateQueries({
 					queryKey: queryKeys.skills.all(),
 				});
 				capture("deep link imported", {
 					import_kind: "skill",
-					agents: Array.from(variables.selectedAgents),
-					scope: variables.installToProject ? "project" : "global",
-				});
-			} else {
-				queryClient.invalidateQueries({
-					queryKey: queryKeys.mcps.all(),
-				});
-				capture("deep link imported", {
-					import_kind: "mcp",
-					agents: Array.from(variables.selectedAgents),
-					scope: variables.installToProject ? "project" : "global",
+					agents: Array.from(selectedAgents),
+					scope: installToProject ? "project" : "global",
 				});
 			}
-		},
-	});
+		} catch (err) {
+			setSkillError(err instanceof Error ? err.message : String(err));
+			setSkillPhase(pendingSessionId ? "review" : "idle");
+		}
+	};
 
-	const handleInstall = (force = false, sessionId: string | null = null) => {
-		if (!intent || installMutation.isPending) {
+	// Phase 1 — audit only. Clone + audit, show the verdict, then act per policy.
+	const runSkillAudit = async () => {
+		if (!intent || intent.kind !== "skill-market-install") {
 			return;
 		}
+		setSkillError(null);
+		setSkillPhase("auditing");
+		try {
+			const response = await api.skills.install({
+				source: intent.source,
+				agents: Array.from(selectedAgents),
+				skills: [intent.name],
+				scope: installToProject ? "project" : "global",
+				project_path: selectedProject?.path ?? null,
+				install_all: false,
+				force_unsafe: false,
+				session_id: null,
+				audit_only: true,
+			});
+			setAudit(response.audit ?? null);
+			setPendingSessionId(response.session_id ?? null);
+			const verdict = response.audit?.verdict;
+			if (!verdict || verdict === "benign") {
+				await runInstall(false);
+			} else {
+				setSkillPhase("review");
+			}
+		} catch (err) {
+			setSkillError(err instanceof Error ? err.message : String(err));
+			setSkillPhase("idle");
+		}
+	};
 
-		installMutation.mutate({
+	const handleInstall = () => {
+		if (!intent) {
+			return;
+		}
+		if (intent.kind === "skill-market-install") {
+			if (skillPhase === "auditing" || skillPhase === "installing") {
+				return;
+			}
+			runSkillAudit();
+			return;
+		}
+		if (mcpInstallMutation.isPending || mcpInstallMutation.isSuccess) {
+			return;
+		}
+		mcpInstallMutation.mutate({
 			intent,
 			selectedAgents,
 			installToProject,
 			selectedProject,
-			force,
-			sessionId,
 		});
+	};
+
+	const resetSkillState = () => {
+		setSkillPhase("idle");
+		setAudit(null);
+		setPendingSessionId(null);
+		setSkillResults([]);
+		setSkillError(null);
 	};
 
 	const handleClose = () => {
@@ -292,7 +309,8 @@ export function DeepLinkImportModal({
 		}
 		setSelectedAgents(new Set());
 		setHasExecutableConsent(false);
-		installMutation.reset();
+		mcpInstallMutation.reset();
+		resetSkillState();
 		resetInstallTarget();
 		onComplete();
 	};
@@ -303,31 +321,33 @@ export function DeepLinkImportModal({
 		} else if (isOpen && intent) {
 			setSelectedAgents(defaultSelectedAgents);
 			setHasExecutableConsent(false);
+			mcpInstallMutation.reset();
+			resetSkillState();
 			resetInstallTarget();
 		}
 	};
 
-	const outcome = installMutation.data ?? null;
-	const blocked = outcome?.kind === "blocked" ? outcome : null;
-	const resultAudit = outcome?.kind === "results" ? outcome.audit : null;
-	const isInstalling = installMutation.isPending;
-	const results: InstallResult[] =
-		outcome?.kind === "results"
-			? outcome.results
-			: isInstalling
-				? (installMutation.context?.pendingResults ?? [])
-				: [];
-	const error = installMutation.error?.message ?? null;
+	const isInstalling = isSkillInstall
+		? skillPhase === "installing"
+		: mcpInstallMutation.isPending;
+	const mcpResults = mcpInstallMutation.data ?? [];
+	const results: InstallResult[] = isSkillInstall ? skillResults : mcpResults;
+	const error =
+		(isSkillInstall ? skillError : mcpInstallMutation.error?.message) ??
+		null;
 	const requiresExecutableConsent =
 		intent?.kind === "mcp-config-install" &&
 		intent.transport.type === "stdio";
-	const isSkillInstall = intent?.kind === "skill-market-install";
-	const auditReport = blocked?.audit ?? resultAudit ?? null;
-	// The audit card surfaces as soon as the skill install runs: a spinner while
-	// the audit is in flight, the verdict once it lands. It stays alongside the
+	// The audit card surfaces the moment the skill flow starts: a spinner while
+	// the audit is in flight, the verdict once it lands. It stays through the
 	// install card so both steps are shown at once.
-	const showAuditCard = isSkillInstall && (isInstalling || auditReport != null);
-	const showInstallCard = isSkillInstall && outcome?.kind === "results";
+	const showAuditCard = isSkillInstall && skillPhase !== "idle";
+	const showInstallCard =
+		isSkillInstall &&
+		(skillPhase === "installing" || skillPhase === "done");
+	const showPicker = isSkillInstall
+		? skillPhase === "idle"
+		: mcpResults.length === 0 && !mcpInstallMutation.isPending;
 
 	return (
 		<Modal.Backdrop
@@ -492,7 +512,7 @@ export function DeepLinkImportModal({
 									</Card.Content>
 								</Card>
 								{requiresExecutableConsent &&
-									results.length === 0 && (
+									mcpResults.length === 0 && (
 										<Checkbox
 											variant="secondary"
 											isSelected={hasExecutableConsent}
@@ -515,20 +535,22 @@ export function DeepLinkImportModal({
 									<p className="text-sm font-medium text-foreground">
 										{t("securityAudit")}
 									</p>
-									{auditReport ? (
-										<>
-											{blocked && (
-												<p className="text-sm text-danger">
-													{t("auditBlockedHint")}
-												</p>
-											)}
-											<SkillAudit report={auditReport} />
-										</>
-									) : (
+									{skillPhase === "auditing" && !audit ? (
 										<div className="flex items-center justify-center gap-3 py-6 text-sm text-muted">
 											<Spinner size="sm" />
 											{t("auditing")}
 										</div>
+									) : (
+										audit && (
+											<>
+												{skillPhase === "review" && (
+													<p className="text-sm text-danger">
+														{t("auditBlockedHint")}
+													</p>
+												)}
+												<SkillAudit report={audit} />
+											</>
+										)
 									)}
 								</Card.Content>
 							</Card>
@@ -538,7 +560,9 @@ export function DeepLinkImportModal({
 							<Card variant="secondary">
 								<Card.Content className="space-y-3">
 									<p className="text-sm font-medium text-foreground">
-										{t("installComplete")}
+										{skillPhase === "done"
+											? t("installComplete")
+											: t("installingSkills")}
 									</p>
 									{results.map((result) => (
 										<ResultStatusItem
@@ -560,7 +584,7 @@ export function DeepLinkImportModal({
 							</Card>
 						)}
 
-						{results.length === 0 && !blocked && !isInstalling && (
+						{showPicker && (
 							<div className="space-y-4">
 								<p className="text-sm text-muted">
 									{intent?.kind === "mcp-config-install"
@@ -591,9 +615,9 @@ export function DeepLinkImportModal({
 							</div>
 						)}
 
-						{!isSkillInstall && results.length > 0 && (
+						{!isSkillInstall && mcpResults.length > 0 && (
 							<div className="space-y-3">
-								{results.map((result) => (
+								{mcpResults.map((result) => (
 									<ResultStatusItem
 										key={result.agentId}
 										displayName={result.displayName}
@@ -613,30 +637,55 @@ export function DeepLinkImportModal({
 					</Modal.Body>
 
 					<Modal.Footer>
-						{blocked ? (
+						{isSkillInstall ? (
+							skillPhase === "review" ? (
+								<>
+									<Button slot="close" variant="secondary">
+										{t("cancel")}
+									</Button>
+									<Button
+										variant="danger"
+										onPress={() => runInstall(true)}
+									>
+										{t("installAnyway")}
+									</Button>
+								</>
+							) : skillPhase === "auditing" ? (
+								<>
+									<Button slot="close" variant="secondary">
+										{t("cancel")}
+									</Button>
+									<Button isDisabled>{t("auditing")}</Button>
+								</>
+							) : skillPhase === "installing" ? (
+								<Button isDisabled>{t("installing")}</Button>
+							) : skillPhase === "done" ? (
+								<Button slot="close" variant="secondary">
+									{t("done")}
+								</Button>
+							) : (
+								<>
+									<Button slot="close" variant="secondary">
+										{t("cancel")}
+									</Button>
+									<Button
+										onPress={handleInstall}
+										isDisabled={
+											selectedAgents.size === 0 ||
+											(installToProject && !selectedProject)
+										}
+									>
+										{t("install")}
+									</Button>
+								</>
+							)
+						) : mcpResults.length === 0 ? (
 							<>
 								<Button slot="close" variant="secondary">
 									{t("cancel")}
 								</Button>
 								<Button
-									variant="danger"
-									onPress={() =>
-										handleInstall(true, blocked.sessionId)
-									}
-									isDisabled={isInstalling}
-								>
-									{isInstalling
-										? t("installing")
-										: t("installAnyway")}
-								</Button>
-							</>
-						) : results.length === 0 ? (
-							<>
-								<Button slot="close" variant="secondary">
-									{t("cancel")}
-								</Button>
-								<Button
-									onPress={() => handleInstall()}
+									onPress={handleInstall}
 									isDisabled={
 										selectedAgents.size === 0 ||
 										isInstalling ||
