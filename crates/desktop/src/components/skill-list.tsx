@@ -273,21 +273,22 @@ export function SkillList({
 		isSkillStarred,
 	]);
 
-	const [expandedSources, setExpandedSources] = useState<Set<string>>(() => {
-		if (sourceGroups.length <= 5) {
-			return new Set(sourceGroups.map((sg) => sg.source));
-		}
-		return new Set();
-	});
+	// A source's open state is the user's explicit choice when present, else the
+	// default (auto-expand when there are few sources). Deriving the default from
+	// the current sourceGroups each render avoids seeding it once from an empty
+	// list before the query resolves, which left small groups collapsed.
+	const [sourceOverrides, setSourceOverrides] = useState<
+		Map<string, boolean>
+	>(() => new Map());
+	const defaultExpanded = sourceGroups.length <= 5;
+	const isSourceExpanded = (source: string) =>
+		sourceOverrides.get(source) ?? defaultExpanded;
 
 	const toggleSource = (source: string) => {
-		setExpandedSources((prev) => {
-			const next = new Set(prev);
-			if (next.has(source)) {
-				next.delete(source);
-			} else {
-				next.add(source);
-			}
+		const open = isSourceExpanded(source);
+		setSourceOverrides((prev) => {
+			const next = new Map(prev);
+			next.set(source, !open);
 			return next;
 		});
 	};
@@ -373,7 +374,7 @@ export function SkillList({
          hover:bg-surface-secondary
        "
 						>
-							{expandedSources.has(sg.source) ? (
+							{isSourceExpanded(sg.source) ? (
 								<ChevronDownIcon className="size-4 shrink-0 text-muted" />
 							) : (
 								<ChevronRightIcon className="size-4 shrink-0 text-muted" />
@@ -388,7 +389,7 @@ export function SkillList({
 							</Chip>
 						</button>
 
-						{expandedSources.has(sg.source) && (
+						{isSourceExpanded(sg.source) && (
 							<ListBox
 								aria-label={`Skills from ${sg.source}`}
 								selectionMode={selectionMode}
