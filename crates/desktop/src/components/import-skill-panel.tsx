@@ -61,6 +61,7 @@ export function ImportSkillPanel({
 	);
 
 	const [error, setError] = useState<string | null>(null);
+	const [installed, setInstalled] = useState(false);
 
 	const {
 		control,
@@ -105,6 +106,12 @@ export function ImportSkillPanel({
 	const canForceUnsafe =
 		(skillAudit != null && skillAudit.verdict !== "benign") || auditFailed;
 
+	// The audit card appears once a path is picked and any audit activity starts;
+	// the install card opens alongside it on submit and stays through completion.
+	const showAuditCard =
+		Boolean(auditPath) && (auditPending || auditFailed || skillAudit != null);
+	const showInstallCard = importMutation.isPending || installed;
+
 	const handleImportClick = async (values: ImportSkillFormValues) => {
 		if (auditPending) {
 			return;
@@ -128,7 +135,7 @@ export function ImportSkillPanel({
 				agents: values.selectedAgents,
 				scope: projectPath ? "project" : "global",
 			});
-			onDone();
+			setInstalled(true);
 		} catch {
 			// Error is handled by onError callback
 		}
@@ -264,34 +271,66 @@ export function ImportSkillPanel({
 							</Fieldset.Group>
 						</Fieldset>
 
-						{auditPending && (
+						{showAuditCard && (
 							<Card variant="secondary">
-								<Card.Content className="flex items-center justify-center gap-3 py-6 text-sm text-muted">
-									<Spinner size="sm" />
-									{t("auditing")}
+								<Card.Content className="space-y-3">
+									<p className="text-sm font-medium text-foreground">
+										{t("securityAudit")}
+									</p>
+									{auditPending ? (
+										<div className="flex items-center justify-center gap-3 py-6 text-sm text-muted">
+											<Spinner size="sm" />
+											{t("auditing")}
+										</div>
+									) : auditFailed ? (
+										<Alert status="danger">
+											<Alert.Indicator />
+											<Alert.Content>
+												<Alert.Description>
+													{t("auditFailed")}
+												</Alert.Description>
+											</Alert.Content>
+										</Alert>
+									) : (
+										skillAudit && (
+											<>
+												{skillAudit.verdict !==
+													"benign" && (
+													<p className="text-sm text-danger">
+														{t("auditBlockedHint")}
+													</p>
+												)}
+												<SkillAudit
+													key={auditPath}
+													report={skillAudit}
+												/>
+											</>
+										)
+									)}
 								</Card.Content>
 							</Card>
 						)}
 
-						{skillAudit && skillAudit.verdict !== "benign" && (
-							<p className="text-sm text-danger">
-								{t("auditBlockedHint")}
-							</p>
-						)}
-
-						{skillAudit && (
-							<SkillAudit key={auditPath} report={skillAudit} />
-						)}
-
-						{auditFailed && (
-							<Alert status="danger">
-								<Alert.Indicator />
-								<Alert.Content>
-									<Alert.Description>
-										{t("auditFailed")}
-									</Alert.Description>
-								</Alert.Content>
-							</Alert>
+						{showInstallCard && (
+							<Card variant="secondary">
+								<Card.Content className="space-y-3">
+									<p className="text-sm font-medium text-foreground">
+										{installed
+											? t("installComplete")
+											: t("installingSkills")}
+									</p>
+									{importMutation.isPending ? (
+										<div className="flex items-center justify-center gap-3 py-6 text-sm text-muted">
+											<Spinner size="sm" />
+											{t("importing")}
+										</div>
+									) : (
+										<p className="text-sm text-muted">
+											{t("installSuccess")}
+										</p>
+									)}
+								</Card.Content>
+							</Card>
 						)}
 
 						<Fieldset>
@@ -330,31 +369,41 @@ export function ImportSkillPanel({
 						</Fieldset>
 
 						<div className="flex justify-end gap-2 pt-2">
-							<Button
-								type="button"
-								variant="secondary"
-								onPress={onDone}
-							>
-								{t("cancel")}
-							</Button>
-							<Button
-								type="submit"
-								variant={canForceUnsafe ? "danger" : "primary"}
-								isDisabled={
-									importMutation.isPending ||
-									isSubmitting ||
-									skillAgents.length === 0 ||
-									auditPending
-								}
-							>
-								{importMutation.isPending
-									? t("importing")
-									: auditPending
-										? t("auditing")
-										: canForceUnsafe
-											? t("installAnyway")
-											: t("import")}
-							</Button>
+							{installed ? (
+								<Button type="button" onPress={onDone}>
+									{t("done")}
+								</Button>
+							) : (
+								<>
+									<Button
+										type="button"
+										variant="secondary"
+										onPress={onDone}
+									>
+										{t("cancel")}
+									</Button>
+									<Button
+										type="submit"
+										variant={
+											canForceUnsafe ? "danger" : "primary"
+										}
+										isDisabled={
+											importMutation.isPending ||
+											isSubmitting ||
+											skillAgents.length === 0 ||
+											auditPending
+										}
+									>
+										{importMutation.isPending
+											? t("importing")
+											: auditPending
+												? t("auditing")
+												: canForceUnsafe
+													? t("installAnyway")
+													: t("import")}
+									</Button>
+								</>
+							)}
 						</div>
 					</Form>
 				</Card.Content>

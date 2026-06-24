@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Checkbox, Modal } from "@heroui/react";
+import { Alert, Button, Card, Checkbox, Modal, Spinner } from "@heroui/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -321,6 +321,13 @@ export function DeepLinkImportModal({
 	const requiresExecutableConsent =
 		intent?.kind === "mcp-config-install" &&
 		intent.transport.type === "stdio";
+	const isSkillInstall = intent?.kind === "skill-market-install";
+	const auditReport = blocked?.audit ?? resultAudit ?? null;
+	// The audit card surfaces as soon as the skill install runs: a spinner while
+	// the audit is in flight, the verdict once it lands. It stays alongside the
+	// install card so both steps are shown at once.
+	const showAuditCard = isSkillInstall && (isInstalling || auditReport != null);
+	const showInstallCard = isSkillInstall && outcome?.kind === "results";
 
 	return (
 		<Modal.Backdrop
@@ -502,23 +509,58 @@ export function DeepLinkImportModal({
 							</div>
 						)}
 
-						{blocked && (
-							<div className="space-y-3">
-								<Alert status="danger">
-									<Alert.Indicator />
-									<Alert.Content>
-										<Alert.Description>
-											{t("auditBlockedHint")}
-										</Alert.Description>
-									</Alert.Content>
-								</Alert>
-								{blocked.audit && (
-									<SkillAudit report={blocked.audit} />
-								)}
-							</div>
+						{showAuditCard && (
+							<Card variant="secondary">
+								<Card.Content className="space-y-3">
+									<p className="text-sm font-medium text-foreground">
+										{t("securityAudit")}
+									</p>
+									{auditReport ? (
+										<>
+											{blocked && (
+												<p className="text-sm text-danger">
+													{t("auditBlockedHint")}
+												</p>
+											)}
+											<SkillAudit report={auditReport} />
+										</>
+									) : (
+										<div className="flex items-center justify-center gap-3 py-6 text-sm text-muted">
+											<Spinner size="sm" />
+											{t("auditing")}
+										</div>
+									)}
+								</Card.Content>
+							</Card>
 						)}
 
-						{results.length === 0 && !blocked && (
+						{showInstallCard && (
+							<Card variant="secondary">
+								<Card.Content className="space-y-3">
+									<p className="text-sm font-medium text-foreground">
+										{t("installComplete")}
+									</p>
+									{results.map((result) => (
+										<ResultStatusItem
+											key={result.agentId}
+											displayName={result.displayName}
+											status={result.status}
+											statusText={
+												result.status === "pending"
+													? t("installing")
+													: result.status ===
+														  "success"
+														? t("installSuccess")
+														: ""
+											}
+											error={result.error}
+										/>
+									))}
+								</Card.Content>
+							</Card>
+						)}
+
+						{results.length === 0 && !blocked && !isInstalling && (
 							<div className="space-y-4">
 								<p className="text-sm text-muted">
 									{intent?.kind === "mcp-config-install"
@@ -549,11 +591,8 @@ export function DeepLinkImportModal({
 							</div>
 						)}
 
-						{results.length > 0 && (
+						{!isSkillInstall && results.length > 0 && (
 							<div className="space-y-3">
-								{resultAudit && (
-									<SkillAudit report={resultAudit} />
-								)}
 								{results.map((result) => (
 									<ResultStatusItem
 										key={result.agentId}
