@@ -85,6 +85,10 @@ export const queryKeys = {
 		all: () => ["market"] as const,
 		search: (query: string) => ["market", "search", query] as const,
 	},
+	mcpMarket: {
+		all: () => ["mcp-market"] as const,
+		search: (query: string) => ["mcp-market", "search", query] as const,
+	},
 	usage: {
 		all: () => ["usage"] as const,
 		summary: (
