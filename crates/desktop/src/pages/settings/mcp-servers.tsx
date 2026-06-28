@@ -9,6 +9,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { useQueryState } from "nuqs";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useLocation } from "wouter";
 import { BulkDeleteDialog } from "../../components/bulk-delete-dialog";
 import { CreateMcpPanel } from "../../components/create-mcp-panel";
 import { EditMcpPanel } from "../../components/edit-mcp-panel";
@@ -35,6 +36,7 @@ type RightPanel =
 export default function MCPServersPage() {
 	const { t } = useTranslation();
 	const api = useApi();
+	const [, setLocation] = useLocation();
 	const {
 		data: mcps,
 		refetch,
@@ -229,6 +231,8 @@ export default function MCPServersPage() {
 									handleCreate();
 								} else if (key === "import") {
 									handleImport();
+								} else if (key === "market") {
+									setLocation("/market?tab=mcp");
 								}
 							}}
 						>
@@ -243,6 +247,12 @@ export default function MCPServersPage() {
 								textValue={t("importFromJson")}
 							>
 								{t("importFromJson")}
+							</Dropdown.Item>
+							<Dropdown.Item
+								id="market"
+								textValue={t("browseMarket")}
+							>
+								{t("browseMarket")}
 							</Dropdown.Item>
 						</Dropdown.Menu>
 					</Dropdown.Popover>
