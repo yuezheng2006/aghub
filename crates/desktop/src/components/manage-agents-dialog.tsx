@@ -9,7 +9,7 @@ import { useApi } from "../hooks/use-api";
 import { supportsMcp, supportsMcpScope } from "../lib/agent-capabilities";
 import { cn } from "../lib/utils";
 import { reconcileMcpsMutationOptions } from "../requests/mcps";
-import { type AgentDiffLabel, AgentList, type AgentState } from "./agent-list";
+import { AgentSelector } from "./agent-selector";
 
 type AgentCapabilityRequirement = keyof AvailableAgent["capabilities"] | "mcp";
 
@@ -76,48 +76,17 @@ export function ManageAgentsDialog({
 
 	const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
 	const [selectedAgents, setSelectedAgents] = useState<string[]>([]);
-	const [agentStates, setAgentStates] = useState<Record<string, AgentState>>(
-		{},
-	);
 	const [isApplying, setIsApplying] = useState(false);
 
 	if (isOpen !== prevIsOpen) {
 		setPrevIsOpen(isOpen);
 		if (isOpen) {
 			setSelectedAgents(Array.from(installedAgentIds));
-			setAgentStates({});
 			setIsApplying(false);
 		}
 	}
 
-	const selectedSet = useMemo(
-		() => new Set(selectedAgents),
-		[selectedAgents],
-	);
-
-	const getAgentDiffLabel = useCallback(
-		(agentId: string): AgentDiffLabel | null => {
-			const isCurrentAgent = installedAgentIds.has(agentId);
-			const isSelected = selectedSet.has(agentId);
-
-			if (isSelected && !isCurrentAgent) return "adding";
-			if (!isSelected && isCurrentAgent) return "removing";
-			if (isSelected && isCurrentAgent) return "installed";
-			return "unconfigured";
-		},
-		[installedAgentIds, selectedSet],
-	);
-
-	const diffLabels = useMemo(() => {
-		const labels: Record<string, AgentDiffLabel> = {};
-		for (const agent of usableAgents) {
-			const label = getAgentDiffLabel(agent.id);
-			if (label) {
-				labels[agent.id] = label;
-			}
-		}
-		return labels;
-	}, [usableAgents, getAgentDiffLabel]);
+	const selectedSet = useMemo(() => new Set(selectedAgents), [selectedAgents]);
 
 	const hasChanges = useMemo(() => {
 		const toInstall = selectedAgents.filter(
@@ -130,14 +99,9 @@ export function ManageAgentsDialog({
 	}, [selectedAgents, installedAgentIds, selectedSet]);
 
 	const onCloseAndReset = () => {
-		setAgentStates({});
 		setIsApplying(false);
 		onClose();
 	};
-
-	const handleSelectionChange = useCallback((keys: string[]) => {
-		setSelectedAgents(keys);
-	}, []);
 
 	const handleApply = async () => {
 		if (!hasValidGroup || group.items.length === 0) {
@@ -167,12 +131,6 @@ export function ManageAgentsDialog({
 			(id) => !selectedSet.has(id),
 		);
 
-		const pendingStates: Record<string, AgentState> = {};
-		for (const id of [...toInstall, ...toUninstall]) {
-			pendingStates[id] = { status: "pending" };
-		}
-		setAgentStates(pendingStates);
-
 		try {
 			const result = await reconcileMutation.mutateAsync({
 				source: {
@@ -187,15 +145,6 @@ export function ManageAgentsDialog({
 				added: toInstall.length > 0 ? toInstall : null,
 				removed: toUninstall.length > 0 ? toUninstall : null,
 			});
-
-			const newAgentStates: Record<string, AgentState> = {};
-			for (const item of result.results) {
-				newAgentStates[item.agent] = {
-					status: item.success ? "success" : "error",
-					error: item.error ?? undefined,
-				};
-			}
-			setAgentStates(newAgentStates);
 
 			if (result.failed_count === 0) {
 				toast.success(
@@ -214,12 +163,6 @@ export function ManageAgentsDialog({
 			const errorMessage =
 				err instanceof Error ? err.message : t("unknownError");
 			toast.danger(errorMessage);
-
-			const errorStates: Record<string, AgentState> = {};
-			for (const id of [...toInstall, ...toUninstall]) {
-				errorStates[id] = { status: "error", error: errorMessage };
-			}
-			setAgentStates(errorStates);
 		} finally {
 			setIsApplying(false);
 		}
@@ -246,15 +189,16 @@ export function ManageAgentsDialog({
 									isApplying && "opacity-50",
 								)}
 							>
-								<AgentList
+								<AgentSelector
 									agents={usableAgents}
-									selectedKeys={selectedAgents}
-									onSelectionChange={handleSelectionChange}
-									agentStates={agentStates}
-									diffLabels={diffLabels}
-									disabled={isApplying}
+									selectedKeys={selectedSet}
+									onSelectionChange={(keys) =>
+										setSelectedAgents([...keys])
+									}
 									label={t("selectAgentsForMcp")}
 									emptyMessage={t("noTargetAgents")}
+									showSelectedIcon
+									variant="secondary"
 								/>
 							</div>
 						)}
