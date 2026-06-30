@@ -15,6 +15,11 @@ export {
 	saveIntegrationPreferences,
 } from "./store/integrations";
 export {
+	addMcpRegistry,
+	getMcpRegistries,
+	removeMcpRegistry,
+} from "./store/mcp-registries";
+export {
 	getOnboardingProgress,
 	updateOnboardingProgress,
 } from "./store/onboarding";
@@ -28,6 +33,7 @@ export {
 } from "./store/stars";
 export type {
 	IntegrationPreferences,
+	McpRegistrySource,
 	OnboardingProgress,
 	Project,
 	SidebarItemId,
